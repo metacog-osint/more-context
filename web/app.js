@@ -69,6 +69,10 @@ const GLOSSARY = "https://theintelligence.company/glossary/";
 const gloss = (id, text) => h("a", { href: `${GLOSSARY}#${id}`, target: "_blank", rel: "noopener noreferrer" }, text);
 const term = (title, text) => h("abbr", { title }, text);
 const Z_HELP = "z (z-score): how far the count is from what the last 28 days predict, in standard deviations. Around 0 is typical; 2 or more is well above usual.";
+// The z, Goldstein and tone where they appear in help text: plain hover text, linked to the glossary entry.
+const zTerm = () => h("a", { href: `${GLOSSARY}#z-score`, title: Z_HELP, target: "_blank", rel: "noopener noreferrer" }, "z");
+// How far an item is checked, in plain words: shown beside it, with the method's own wording as hover text.
+const reliability = (text, title, cls = "") => h("span", { class: `chip ${cls}`.trim(), title }, text);
 
 function fail(e) {
   show(h("h1", null, "Something went wrong"), h("p", { class: "err" }, e.message || String(e)),
@@ -179,7 +183,7 @@ async function viewHome(params) {
   show(
     h("h1", null, "Conflict zones and watch topics"),
     h("p", { class: "lede" }, "Each day's count of stories whose headline names the ", gloss("watch-zone", "zone"), " (reprints merged), and how ",
-      gloss("unusual", "unusual"), " that count is against the zone's own last 28 days. Open a zone to read its stories."),
+      gloss("unusual", "unusual"), " that count is against the zone's own last 28 days (the ", zTerm(), " in each badge: 2 or more is well above usual). Open a zone to read its stories."),
     h("div", { class: "bar" }, h("label", null, "Day (", term("Coordinated Universal Time, also called Zulu or Z", "UTC"), ") ", picker),
       h("span", { class: "muted small" }, `${sum.gdelt_articles?.toLocaleString() ?? "—"} matched articles · built ${when(sum.built_at)}`)),
     notes,
@@ -275,7 +279,7 @@ async function viewRising(params) {
     const l = data.lists[m] || { rising: [], elevated: [] };
     const M = MEASURES[m];
     sections.push(countryTable(`${M.label} rising`, [`Countries where ${M.noun} jumped well above their own last 28 days (`,
-      term(Z_HELP, "z"), " 2.5 or more, at least 1.5× expected)."], l.rising, data, m, "rising", ents));
+      zTerm(), " 2.5 or more, at least 1.5× expected)."], l.rising, data, m, "rising", ents));
     sections.push(countryTable(`${M.label} elevated for weeks`, `Not a new jump, but at least twice the country's usual level (median) of the last 90 days.`, l.elevated, data, m, "elevated", ents));
   }
   show(
@@ -356,7 +360,8 @@ async function viewMap(params) {
     h("div", { class: "legend small", title: Z_HELP },
       ["z3", "z2", "z1", "z0", "zlow", "nodata"].map((b) => h("span", null, h("i", { class: `sw ${b}` }),
         { z3: "far above (z 3+)", z2: "well above (z 2–3)", z1: "above (z 1–2)", z0: "typical", zlow: "well below", nodata: "no data or partial day" }[b])),
-      h("span", null, h("i", { class: "sw dot" }), "violent event (GDELT, unverified)")),
+      h("span", null, h("i", { class: "sw dot" }), "violent event (GDELT, unverified)"),
+      h("a", { href: `${GLOSSARY}#z-score`, target: "_blank", rel: "noopener noreferrer" }, "What z means")),
     info,
   );
   const map = L.map(el, { worldCopyJump: true, minZoom: 1, maxZoom: 8, zoomSnap: 0.5 }).setView([20, 15], 2);
@@ -392,7 +397,8 @@ async function viewMap(params) {
         const u = safeUrl(ev.url);
         const pt = L.circleMarker([ev.lat, ev.lon], { radius: 4, className: "event-dot", weight: 1 }).addTo(map);
         pt.bindPopup(() => h("div", null,
-          h("strong", null, ev.place || "Unknown place"),
+          h("strong", null, ev.place || "Unknown place"), " ",
+          reliability("Unverified", "Reported: GDELT coded this event automatically from news reports; nothing confirms it happened as coded"),
           h("div", null, `${ev.a1 || "?"} → ${ev.a2 || "?"} (`, term("CAMEO: the scheme GDELT uses to code event types", `event code ${ev.code}`), ")"),
           h("div", { class: "muted small" }, `${plural(ev.sources, "source")}, ${plural(ev.articles, "article")} when first seen`),
           u ? h("a", { href: u, target: "_blank", rel: "noopener noreferrer nofollow" }, "First report") : null));
@@ -408,11 +414,13 @@ async function viewMap(params) {
 function codingView(c) {
   if (!c) return null;
   const dir = c.direction === "escalating" ? "esc" : c.direction === "de-escalating" ? "deesc" : "";
+  const by = `AI coding by ${c.model || "Google Gemini"}${c.coded_at ? `, ${when(c.coded_at)}` : ""}, from the headline only; machine-generated and can be wrong`;
   return h("div", { class: "coding" },
+    reliability("AI-labelled", c.confidence ? `${by}. The model's own confidence: ${c.confidence}` : by),
     h("span", { class: `chip ${c.relevance}` }, c.relevance === "on" ? "on topic" : c.relevance === "off" ? "off topic" : "unclear"),
     c.event_type && c.event_type !== "NONE" ? h("span", { class: "chip" }, c.event_type.toLowerCase()) : null,
     c.direction && c.direction !== "neutral" ? h("span", { class: `chip ${dir}` }, c.direction) : null,
-    c.killed ? h("span", { class: "chip esc" }, `${c.killed} killed (as reported)`) : null,
+    c.killed ? h("span", { class: "chip esc", title: c.casualty_source ? `Figure given by ${c.casualty_source}, as the headline reports it` : null }, `${c.killed} killed (as reported)`) : null,
     c.gist ? h("span", { class: "gist" }, c.gist) : null);
 }
 
@@ -425,6 +433,16 @@ async function groupNames() {
   return GROUP_NAMES;
 }
 
+// News items are reports: shown as unconfirmed, whatever the outlet count. Outlets that carry one merged story
+// are not independent confirmation, so the count is given only as hover text.
+const onlyOfficial = (groups) => { const g = Object.keys(groups || {}); return g.length > 0 && g.every((k) => k === "official"); };
+function reportLabel(outlets, official) {
+  if (official) return reliability("Official statement", "Reported: from an intergovernmental or official source. Under the two-source rule an official claim counts once an outside outlet reports it too");
+  return outlets === 1
+    ? reliability("Single source, unconfirmed", "Reported by one outlet; Watchfloor does not check what it says")
+    : reliability("Unconfirmed report", `Reported: carried by ${plural(outlets, "outlet")}. Reprints and near-identical headlines are merged into one story, so the outlets are not independent confirmation; Watchfloor does not check what it says`);
+}
+
 function storyItem(s, names) {
   const url = safeUrl((s.sample_urls || [])[0]);
   const title = s.title || "(no headline)";
@@ -432,6 +450,7 @@ function storyItem(s, names) {
   return h("li", { class: "story" },
     url ? h("a", { class: "story-title", href: url, target: "_blank", rel: "noopener noreferrer nofollow" }, title) : h("span", { class: "story-title" }, title),
     h("div", { class: "meta" },
+      reportLabel(s.outlets, onlyOfficial(s.groups)), " ",
       `${plural(s.articles, "article")} · ${plural(s.outlets, "outlet")} · `,
       h("span", { title: "Languages (three-letter ISO 639 codes)" }, (s.languages || []).join(", ")),
       groups.length ? [" · ", h("span", { title: "Source groups: the perspectives of the outlets carrying it" }, groups.join(", "))] : "",
@@ -446,19 +465,34 @@ function feedItem(s) {
   return h("li", { class: "story" },
     url ? h("a", { class: "story-title", href: url, target: "_blank", rel: "noopener noreferrer nofollow" }, title) : h("span", { class: "story-title" }, title),
     h("div", { class: "meta" },
+      reportLabel(s.outlets, onlyOfficial(s.groups)), " ",
       names || plural(s.outlets, "outlet"),
       s.articles > 1 ? ` · ${s.articles} items` : "",
       s.first_seen ? ` · ${when(s.first_seen)}` : ""));
 }
 
 // "From the suite": what The Intelligence Company's other programs report now (GET /suite; pipeline/suite.py).
+// Each item carries its program's kind (observation, assessment, forecast) and status class (claimed, reported,
+// assessed: doctrine/kit/vocab/enums.json); an item with neither gets no label.
+const SUITE_CLASS = {
+  claimed: ["Unverified claim", "Claimed: a single-source or party claim"],
+  reported: ["Reported", "Reported: by an independent outlet or agency; not measured by the suite"],
+  assessed: ["Assessed", "Assessed: reached by the suite's own method from measurements or several independent sources"],
+};
+function suiteLabel(t) {
+  if (t.kind === "forecast") return reliability("Forecast", "Forecast: a judgment about what will happen, scored later");
+  const c = SUITE_CLASS[t.status_class];
+  return c ? reliability(c[0], c[1]) : null;
+}
 function suiteItem(t) {
   const url = safeUrl(t.link);
   const site = safeUrl(t.site);
   const flagged = t.tier === "anomaly" || t.tier === "warning";
+  const checked = suiteLabel(t);
   return h("li", { class: t.stale ? "story stale" : "story", title: t.why || null },
     url ? h("a", { class: "story-title", href: url, target: "_blank", rel: "noopener noreferrer" }, t.title) : h("span", { class: "story-title" }, t.title),
     h("div", { class: "meta" },
+      checked ? [checked, " "] : "",
       site ? h("a", { href: site, target: "_blank", rel: "noopener noreferrer" }, t.program_name) : t.program_name,
       flagged ? [" ", t.tier === "warning" ? h("span", { class: "badge warm" }, "warning")
         : h("span", { class: "badge warm", title: "Anomaly: unusual against that program's own baseline" }, "unusual")] : "",
@@ -474,6 +508,8 @@ function suitePanel(s, pastDay) {
     (s.missing || []).length
       ? h("p", { class: "note" }, `Could not read ${s.missing.join(", ")} just now. ${s.missing.length === 1 ? "Its" : "Their"} reports are missing here, not absent.`)
       : null,
+    (s.tips || []).some(suiteLabel) ? h("p", { class: "muted small" }, "Each item's label says how far its program has checked it (",
+      gloss("claimed-reported-assessed", "claimed, reported or assessed"), ").") : null,
     (s.tips || []).length
       ? h("ul", { class: "stories panel", "data-tic-fold": true }, s.tips.map(suiteItem))
       : h("p", { class: "muted" }, (s.missing || []).length ? "No reports could be read." : "Nothing from the other programs for this right now."),
@@ -556,7 +592,7 @@ function relationsPanel(r) {
     r.end !== r.asked ? h("p", { class: "muted small" }, `Relations are built through ${dayLabel(r.end)}.`) : null,
     h("div", { class: "panel" }, r.pairs.map((p) => relPair(p, r))),
     flags.length
-      ? h("div", null, h("h3", null, "Flagged days"),
+      ? h("div", null, h("h3", { title: "Counts of GDELT's machine-coded news events; unverified" }, "Flagged days"),
         h("ul", { class: "stories panel", "data-tic-fold": true }, flags.map((f) => h("li", { class: "story" },
           h("span", { class: "story-title" }, dayLabel(f.day)), h("div", { class: "meta" }, flagText(f))))))
       : h("p", { class: "muted small" }, "No flagged days in this window."),
@@ -673,7 +709,8 @@ async function viewZone(id, params) {
     z.stories.length
       ? h("ul", { class: "stories panel", "data-tic-fold": true }, z.stories.map((s) => storyItem(s, groups)))
       : h("p", { class: "muted" }, filter === "terms" ? "No headline names this zone for that day. Untick the filter to see every match." : "No stories for that day."),
-    h("p", { class: "muted small" }, `Showing up to 25 stories, largest first. ${z.coded} labelled by AI.`),
+    h("p", { class: "muted small" }, `Showing up to 25 stories, largest first. ${z.coded} labelled by AI. Each story is a `,
+      gloss("report", "news report"), ", not confirmed by Watchfloor."),
     h("h2", null, "From news feeds and searches"),
     h("p", { class: "muted small" }, "A saved Google News search for this zone, plus items whose headlines name it from Watchfloor's own feeds, outlet searches and Telegram channels. Kept apart from the counts above, which use GDELT only."),
     (z.feeds || []).length
@@ -683,12 +720,13 @@ async function viewZone(id, params) {
       h("h2", null, "Relations between countries"),
       h("p", { class: "muted small" }, "Articles in which ", gloss("gdelt", "GDELT"), " recorded an event between the two countries, counted once per article, by who acts on whom. ",
         "Conflict share is the share with a verbal (accuse, demand, reject, threaten) or material (acts, not words) conflict event. Cooperation is GDELT's ",
-        term("Goldstein scale", "Goldstein score"), ", from −10 (most hostile) to +10 (most cooperative). Tone is GDELT's score of how negative or positive the article's wording is. ",
-        "A day is flagged when a count is far above its own previous four weeks (", term(Z_HELP, "z"), " ≥ 2.5, at least 5 articles). GDELT often gets direction and partner wrong, so read each pair both ways; it carries no wire services. Display only, not a warning."),
+        h("a", { href: `${GLOSSARY}#goldstein-scale`, title: "Goldstein scale", target: "_blank", rel: "noopener noreferrer" }, "Goldstein score"),
+        ", from −10 (most hostile) to +10 (most cooperative). ", gloss("news-tone", "Tone"), " is GDELT's score of how negative or positive the article's wording is. ",
+        "A day is flagged when a count is far above its own previous four weeks (", zTerm(), " ≥ 2.5, at least 5 articles). GDELT often gets direction and partner wrong, so read each pair both ways; it carries no wire services. Display only, not a warning."),
       relBox,
       h("h2", null, `How other countries' press covers ${ent.name}`),
       h("p", { class: "muted small" }, "GDELT articles whose most-mentioned country is one of this zone's, by the country of the outlet (GDELT's 2018 outlet table, with fixes). ",
-        "Tone is GDELT's score of how negative or positive an article's wording is, from a word list (its dictionary score). It runs differently by language and outlet, so read each outlet country only against its own past, never one country against another. ",
+        gloss("news-tone", "Tone"), " is GDELT's score of how negative or positive an article's wording is, from a word list (its dictionary score). It runs differently by language and outlet, so read each outlet country only against its own past, never one country against another. ",
         "Rows under 8 articles a day are read by the week; GDELT carries no wire services and samples non-English press. Display only, not a warning."),
       pressBox,
     ] : null,
@@ -802,7 +840,7 @@ async function viewSources() {
       h("p", null, h("strong", null, "News feeds and public channels. "), "Headlines, short excerpts and links belong to their publishers, under each publisher's terms. Watchfloor shows a headline and links to the original; read the full article at the source."),
       h("p", null, h("strong", null, "Google News. "), "Saved searches read through Google News's public search feed, hourly. Each result keeps its publisher's headline and links to the publisher; an outlet found this way is counted as that outlet, not as Google News."),
       h("p", null, h("strong", { title: "Story codings" }, "AI story labels. "), "Generated by Google Gemini on Vertex AI from headlines only. Machine-generated and sometimes wrong.")),
-    h("h2", null, `Catalogue (${cat.sources.length} sources)`),
+    h("h2", null, `Catalogue (${plural(cat.sources.length, "source")})`),
     h("div", { class: "panel" }, h("table", { "data-tic-fold": true, "data-tic-fold-find": true },
       h("thead", null, h("tr", null, h("th", null, "Source"), h("th", { class: "hide-sm", title: "Source group" }, "Perspective"), h("th", null, "How it is read"), h("th", { class: "hide-sm" }, "Language"))),
       h("tbody", null, rows))),
