@@ -2,7 +2,7 @@
 # Turn on MORE CONTEXT's AI coding under the $15/month cap (pipeline/budget.py). Run only with approval.
 # 1. lets the ingest service account call Vertex AI (alarm coding and the API both run as it)
 # 2. redeploys mc-ingest with MC_AI=on (alarm-triggered coding)
-# 3. deploys the public API mc-api (anyone may read and request on-view coding; the ledger caps spend)
+# 3. deploys the public API mc-api, read only (MC_AI there only sets what /status reports; it never calls Vertex)
 # Since 30 Oct 2026 both keep the ingest state in Firestore (MC_STATE=firestore, pipeline/statestore.py): the
 # service account needs Firestore read/write (roles/datastore.user; (default) database, mc_state collection).
 # Cloud Run's free tier covers the API's requests; the only spend is Vertex, capped at $15/month (MC_AI_MONTHLY_CAP_USD, set below; the code default is 5).
