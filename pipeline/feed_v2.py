@@ -9,7 +9,9 @@ Since the z calibration (picked 16 Nov 2026; docs/method/2026-11-16-z-calibratio
 - every z is calibrated (scores carry `z_method`; stored days 29 Jul-15 Nov were re-scored on 17 Nov 2026 by
   scripts/rescore_z.py), so titles say plain "z" (they said "calibrated z" from 16 to 17 Nov 2026, feed 1.1);
 - titles give count / max(expected, 90-day median, 3), and when the floor of 3 binds they give the count instead
-  ("15 articles, usually 3 or fewer"), so a near-zero baseline no longer reads "79.3x normal";
+  ("15 articles, usually 3 or fewer"), so a near-zero baseline no longer reads "79.3x normal"; when the 90-day
+  median is the larger base, the title names both ("1.8x its last 28 days (z 2.9), 1.0x its 90-day median"), so
+  the ratio printed beside a z is the one the z and the Rising rule were tested on (web/score.js ratioBase);
 - a zone country on a country list is a neutral observation under the zone's warning problem, not support for its
   H1: the country count has no headline filter (44% of its articles name the zone, 12 Aug-15 Nov). Counting only
   zone-named articles waits for the charters;
@@ -82,12 +84,17 @@ def _wp(eid: str) -> str:
 
 def _times(x: dict | None, count: int | None = None) -> str:
     """'2.9x normal (z 3.4)' from a score; 'at 15, usually 3 or fewer (z 2.7)' when the ratio's floor binds; 'no score
-    yet' before 14 days of history."""
+    yet' before 14 days of history. `ratio_shown` divides by the 90-day median when that is above the count the last
+    28 days predict, which the z and the Rising rule are tested against: then both are named, '1.8x its last 28 days
+    (z 2.9), 1.0x its 90-day median', never '1.0x normal (z 2.9)' (the same split as web/score.js ratioBase)."""
     if not x or x.get("z") is None:
         return "no score yet"
     if x.get("floored") and count is not None:
         return f"at {count}, usually 3 or fewer (z {x['z']:.1f})"
     r = x.get("ratio_shown", x.get("ratio"))
+    own, med, exp = x.get("ratio"), x.get("median90"), x.get("expected")
+    if r is not None and own is not None and med is not None and exp is not None and med > exp:
+        return f"{own:.1f}x its last 28 days (z {x['z']:.1f}), {r:.1f}x its 90-day median"
     ratio = f"{r:.1f}x normal" if r is not None else "normal not known"
     return f"{ratio} (z {x['z']:.1f})"
 

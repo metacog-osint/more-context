@@ -1,6 +1,6 @@
 // Watchfloor web app: a static page over the public API (pipeline/api.py). No build step, no dependencies.
 // Every string from the API is inserted as text (never as HTML): headlines are third-party content.
-import { baselineNote, ratioBase, ratioText, readableHeads, tooFew } from "./score.js";
+import { baselineNote, ratioBase, ratioText, readableHeads, tooFew, zoneDay } from "./score.js";
 
 // On localhost the site reads scripts/dev_server.py's local API instead of the cloud one.
 const API = ["localhost", "127.0.0.1"].includes(location.hostname) ? `${location.origin}/api` : "https://mc-api-odg3xhcd4a-uc.a.run.app";
@@ -601,7 +601,7 @@ async function viewZone(id, params) {
   const ent = [...ents.zones, ...ents.topics].find((e) => e.id === id);
   if (!ent) return show(h("h1", null, "Not found"), h("p", null, "No such zone or topic."));
   const days = await get("/days");
-  const day = params.get("day") || days.today;
+  const day = zoneDay(params.get("day"), days);
   const filter = params.get("filter") === "all" ? "all" : "terms";
   const [z, st] = await Promise.all([get(`/zone?entity=${id}&day=${day}&filter=${filter}`), get("/status")]);
   const uncoded = z.stories.filter((s) => !s.coding).length;

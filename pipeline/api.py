@@ -28,7 +28,9 @@ that Watchfloor already stored; callers cannot send their own text to the model.
 """
 from __future__ import annotations
 
+import threading
 import time
+from collections import OrderedDict
 from datetime import date, datetime, timedelta, timezone
 
 from . import countries as countries_mod
@@ -49,7 +51,14 @@ CODING_FIELDS = ("relevance", "belongs_to", "event_type", "quad", "direction", "
                  "confidence", "gist", "model", "coded_at", "source")
 CORS = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Max-Age": "3600"}
-_CACHE: dict[str, tuple[float, object]] = {}
+CACHE_MAX = 64  # entries. Callers choose the keys (day, zone, country), so the cache drops its least recently
+#                 used entry past this: at about 1.5 MB for the largest kind kept (a day of /countries) it stays
+#                 under 100 MB of the instance's 512.
+ZONE_TTL_OPEN, ZONE_TTL_BUILT = 600, 3600  # /zone: today and yesterday still change; an older day is built
+_CACHE: OrderedDict[str, tuple[float, object]] = OrderedDict()
+_CACHE_LOCK = threading.Lock()  # guards _CACHE itself
+_FILL_LOCK = threading.RLock()  # one miss is computed at a time, so requests that arrive together share one read
+_CODE_LOCK = threading.Lock()  # one coding request at a time: two at once could send the same stories twice
 _MATCHER: TermMatcher | None = None
 
 
@@ -57,14 +66,38 @@ class BadRequest(ValueError):
     pass
 
 
+def _fresh(key: str, ttl: float):
+    with _CACHE_LOCK:
+        hit = _CACHE.get(key)
+        if hit and time.time() - hit[0] < ttl:
+            _CACHE.move_to_end(key)
+            return hit
+    return None
+
+
 def _cached(key: str, ttl: float, fn):
-    hit = _CACHE.get(key)
-    if hit and time.time() - hit[0] < ttl:
+    """`fn()` kept for `ttl` seconds under `key`, in a cache of at most CACHE_MAX entries (least recently used
+    out first). Safe when requests run in threads: a miss is computed once, under _FILL_LOCK."""
+    hit = _fresh(key, ttl)
+    if hit:
         return hit[1]
-    value = fn()
-    if value is not None:  # a day asked for before it is built must not stay "not found" for the ttl
-        _CACHE[key] = (time.time(), value)
+    with _FILL_LOCK:
+        hit = _fresh(key, ttl)  # another request filled it while this one waited
+        if hit:
+            return hit[1]
+        value = fn()
+        if value is not None:  # a day asked for before it is built must not stay "not found" for the ttl
+            with _CACHE_LOCK:
+                _CACHE[key] = (time.time(), value)
+                _CACHE.move_to_end(key)
+                while len(_CACHE) > CACHE_MAX:
+                    _CACHE.popitem(last=False)
     return value
+
+
+def _forget(key: str) -> None:
+    with _CACHE_LOCK:
+        _CACHE.pop(key, None)
 
 
 def _matcher() -> TermMatcher:
@@ -119,17 +152,29 @@ def built_days(sink) -> list[str]:
     return sorted(days, reverse=True)
 
 
-def zone_stories(sink, eid: str, d: date, filtered: bool) -> list[tuple[dict, bool]]:
+def zone_stories(sink, eid: str, d: date, filtered: bool, stories: list[dict] | None = None) -> list[tuple[dict, bool]]:
     """The stories /zone shows and /code codes: up to 25, largest first, optionally headline-filtered."""
     m = _matcher()
     out = []
-    for s in ondemand.day_stories(sink, eid, d):
+    for s in (ondemand.day_stories(sink, eid, d) if stories is None else stories):
         passes = m.hit(eid, s.get("title") or "")
         if passes or not filtered:
             out.append((s, passes))
         if len(out) == ondemand.MAX_STORIES:
             break
     return out
+
+
+def zone_view(sink, eid: str, d: date, filtered: bool, today: date) -> tuple[list[tuple[dict, bool]], list[dict]]:
+    """(the stories /zone shows and /code codes, the feed stories /zone lists) for one zone or topic and day, from
+    one read of the day and then kept: 10 minutes for today and yesterday, an hour for an older, built day. Only
+    the stories shown are kept (at most 25 and 20), never the day. Codings are not part of it: they are read on
+    every request, so a story coded a moment ago shows as coded."""
+    def load():
+        stories, feeds = ondemand.day_both(sink, eid, d)
+        return zone_stories(sink, eid, d, filtered, stories), feeds[:MAX_FEED_STORIES]
+    ttl = ZONE_TTL_OPEN if d >= today - timedelta(days=1) else ZONE_TTL_BUILT
+    return _cached(f"zone:{eid}:{d}:{'terms' if filtered else 'all'}", ttl, load)
 
 
 def _summary(sink, d: str, catalog) -> dict | None:
@@ -264,26 +309,27 @@ def handle(method: str, path: str, params: dict, body: dict | None, sink, *, ai_
             d = _day(d, today).isoformat()
             out = _cached(f"summary:{d}", 3600, lambda: _summary(sink, d, catalog))
             if out and not any(e.get("violence") for e in out["entities"].values()):
-                _CACHE.pop(f"summary:{d}", None)  # country counts land seconds after the stories: look again next time
+                _forget(f"summary:{d}")  # country counts land seconds after the stories: look again next time
             return (200, out) if out else (404, {"error": f"no summary for {d}"})
         if method == "GET" and path == "/zone":
             eid, d = _entity(params.get("entity"), catalog), _day(params.get("day"), today)
             filtered = _filter(params.get("filter"))
-            shown = zone_stories(sink, eid, d, filtered)
+            shown, feeds = zone_view(sink, eid, d, filtered, today)
             cached = ondemand.load_codings(sink, eid, d)
             return 200, {"entity": eid, "day": d.isoformat(), "filter": "terms" if filtered else "all",
                          "stories": [_story(s, cached.get(s["story_id"]), p) for s, p in shown],
                          "coded": sum(1 for s, _ in shown if s["story_id"] in cached),
-                         "feeds": [_feed(s) for s in ondemand.day_feed_stories(sink, eid, d)[:MAX_FEED_STORIES]]}
+                         "feeds": [_feed(s) for s in feeds]}
         if method == "POST" and path == "/code":
             body = body or {}
             eid, d = _entity(body.get("entity"), catalog), _day(body.get("day"), today)
             filtered = _filter(body.get("filter"))
             if not ai_on:
                 return 503, {"error": "AI coding is switched off", "budget": ledger.status()}
-            ids = [s["story_id"] for s, _ in zone_stories(sink, eid, d, filtered)]
+            ids = [s["story_id"] for s, _ in zone_view(sink, eid, d, filtered, today)[0]]
             try:
-                r = code(sink, eid, d, "view", ledger=ledger, story_ids=ids)
+                with _CODE_LOCK:
+                    r = code(sink, eid, d, "view", ledger=ledger, story_ids=ids)
             except BudgetExceeded:
                 return 429, {"error": "AI budget for now is used up; stories stay readable without coding",
                              "budget": ledger.status()}
@@ -329,7 +375,7 @@ def handle(method: str, path: str, params: dict, body: dict | None, sink, *, ai_
             if not summary:
                 return 404, {"error": f"no summary for {d}"}
             if not any(e.get("violence") for e in summary["entities"].values()):
-                _CACHE.pop(f"summary:{d}", None)  # country counts land seconds after the stories
+                _forget(f"summary:{d}")  # country counts land seconds after the stories
             ctry = _cached(f"countries:{d}", 3600, lambda: _countries(sink, d))
             return 200, feed_v2.build(summary, ctry, catalog=catalog,
                                       history=_tier_history(sink, d, days, catalog, feed_v2))
@@ -349,8 +395,10 @@ def handle(method: str, path: str, params: dict, body: dict | None, sink, *, ai_
             if not series:
                 return 404, {"error": "no relations built yet"}
             detail = params.get("detail") in ("1", "true")
-            out = _cached(f"relations:{eid}:{end}:{n}:{detail}", 1800,
-                          lambda: relations.zone_view(series, eid, end, n, detail=detail))
+            if detail or n != 90:  # only the page's own view is kept; the rest is worked out from the kept series
+                out = relations.zone_view(series, eid, end, n, detail=detail)
+            else:
+                out = _cached(f"relations:{eid}:{end}", 1800, lambda: relations.zone_view(series, eid, end, n))
             return (200, out) if out else (404, {"error": "no pairs of countries named for this zone"})
         if method == "GET" and path == "/suite":
             from . import suite  # imported here so a doctrine-kit or network problem can only affect this route
