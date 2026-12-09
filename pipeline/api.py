@@ -1,4 +1,4 @@
-"""Public read API for Watchfloor (working name MORE CONTEXT), with on-view coding under the monthly AI cap.
+"""Public read API for Watchfloor (working name MORE CONTEXT). Read only: it never calls the model.
 
     GET  /status                         AI on/off, this month's spend against the cap, last ingest run
     GET  /entities                       zones and topics: id, name, profile
@@ -7,7 +7,7 @@
     GET  /zone?entity=<id>&day=<date>&filter=terms|all
                                          top stories for one zone or topic and day, with any cached codings;
                                          filter=terms (default) keeps stories whose headline names the zone
-    POST /code {"entity", "day", "filter"}  code the stories /zone shows that are not coded yet (anyone; capped)
+    POST /code                           retired (410): visitors can no longer start AI coding
     GET  /countries?day=<date>           every country's attention and violence against its own normal, with the
                                          Rising and Elevated lists and sample headlines (GDELT Events)
     GET  /violent?day=<date>&zone=<id>|cc=<FIPS>
@@ -22,9 +22,8 @@
                                          Noisefloor, Elements, Vigil, Verdict), linked to them, never counted here
                                          (pipeline/suite.py; doctrine kit tips)
 
-Anyone may call it (26 Oct 2026). Spending is bounded by the ledger (pipeline/budget.py): $5 a month,
-on-view work at most $0.50 a day and never the last $1 (kept for alarms). A request codes at most 25 stories
-that Watchfloor already stored; callers cannot send their own text to the model.
+Anyone may call it. It serves stored data and cached codings only; AI coding happens solely in the private
+ingest job, when a free alarm fires, under the monthly cap (pipeline/budget.py).
 """
 from __future__ import annotations
 
@@ -33,7 +32,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from . import countries as countries_mod
 from . import ondemand, statestore
-from .budget import BudgetExceeded, Ledger
+from .budget import Ledger
 from .match import load_catalog
 from .relevance import TermMatcher
 from .stories import title_from_url
@@ -47,7 +46,7 @@ VIOLENT_FIELDS = ("id", "day", "code", "a1", "a2", "place", "cc", "adm1", "lat",
 CODING_FIELDS = ("relevance", "belongs_to", "event_type", "quad", "direction", "source_actor", "target_actor",
                  "place", "country", "killed", "wounded", "casualty_source", "indicator_ids", "frame",
                  "confidence", "gist", "model", "coded_at", "source")
-CORS = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+CORS = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Max-Age": "3600"}
 _CACHE: dict[str, tuple[float, object]] = {}
 _MATCHER: TermMatcher | None = None
@@ -275,19 +274,9 @@ def handle(method: str, path: str, params: dict, body: dict | None, sink, *, ai_
                          "stories": [_story(s, cached.get(s["story_id"]), p) for s, p in shown],
                          "coded": sum(1 for s, _ in shown if s["story_id"] in cached),
                          "feeds": [_feed(s) for s in ondemand.day_feed_stories(sink, eid, d)[:MAX_FEED_STORIES]]}
-        if method == "POST" and path == "/code":
-            body = body or {}
-            eid, d = _entity(body.get("entity"), catalog), _day(body.get("day"), today)
-            filtered = _filter(body.get("filter"))
-            if not ai_on:
-                return 503, {"error": "AI coding is switched off", "budget": ledger.status()}
-            ids = [s["story_id"] for s, _ in zone_stories(sink, eid, d, filtered)]
-            try:
-                r = code(sink, eid, d, "view", ledger=ledger, story_ids=ids)
-            except BudgetExceeded:
-                return 429, {"error": "AI budget for now is used up; stories stay readable without coding",
-                             "budget": ledger.status()}
-            return 200, {k: r[k] for k in ("entity", "day", "stories", "already_coded", "coded", "cost_usd")}
+        if path == "/code":
+            # Retired: visitors can no longer start AI coding. Alarm coding in the ingest job is unchanged.
+            return 410, {"error": "on-view coding is retired; stories stay readable, with any codings already made"}
         if method == "GET" and path == "/countries":
             days = _cached("country_days", 300, lambda: country_days(sink))
             d = params.get("day") or (days[0] if days else None)

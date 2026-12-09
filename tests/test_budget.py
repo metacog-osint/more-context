@@ -204,16 +204,26 @@ class ApiTests(unittest.TestCase):
         return api.handle(method, path, params or {}, body, self.sink, ai_on=ai_on, ledger=self.led, code=code,
                           today=date(2026, 11, 20))
 
-    def test_zone_then_code_then_zone(self):
+    def test_code_route_is_retired(self):
         st, out = self.call("GET", "/zone", {"entity": "13_Sudan", "day": "2026-11-19", "filter": "all"})
         self.assertEqual((st, len(out["stories"]), out["coded"]), (200, 25, 0))
-        self.assertIsNone(out["stories"][0]["coding"])
-        st, out = self.call("POST", "/code", body={"entity": "13_Sudan", "day": "2026-11-19", "filter": "all"})
-        self.assertEqual((st, out["coded"]), (200, 25))
+        for ai_on in (True, False):
+            st, out = self.call("POST", "/code", body={"entity": "13_Sudan", "day": "2026-11-19", "filter": "all"},
+                                ai_on=ai_on)
+            self.assertEqual(st, 410)
+        self.assertEqual(self.call("GET", "/code")[0], 410)
+        self.assertEqual(FakeCoder.calls, 0)  # the public API never calls the model
+        st, out = self.call("GET", "/status")
+        self.assertEqual(out["budget"]["spent_usd"], 0)
+        self.assertNotIn("POST", api.CORS["Access-Control-Allow-Methods"])
+
+    def test_zone_shows_cached_codings(self):
+        def code(sink, eid, day, source, ledger, story_ids=None):
+            return ondemand.code_entity_day(sink, eid, day, source, ledger=ledger, coder_factory=FakeCoder,
+                                            story_ids=story_ids)
+        code(self.sink, "13_Sudan", self.day, "alarm", self.led)  # as the ingest job does when an alarm fires
         st, out = self.call("GET", "/zone", {"entity": "13_Sudan", "day": "2026-11-19", "filter": "all"})
         self.assertEqual(out["stories"][0]["coding"]["event_type"], "ASSAULT")
-        st, out = self.call("GET", "/status")
-        self.assertEqual((out["ai"], out["budget"]["spent_usd"]), ("on", 0.003))
 
     def test_zone_lists_feed_stories_apart(self):
         rows = self.sink.read_lines("stories/2026/11/19/stories.jsonl")
@@ -226,7 +236,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual([(f["story_id"], f["outlet_names"], f["sample_urls"]) for f in out["feeds"]],
                          [("f1", ["AP News", "BBC"], ["https://news.google.com/x"])])
 
-    def test_headline_filter_and_code_match(self):
+    def test_headline_filter(self):
         rows = self.sink.read_lines("stories/2026/11/19/stories.jsonl")
         for i in (3, 7, 28):
             rows[i]["title"] = f"RSF drone strike in Sudan number {i}"
@@ -234,8 +244,6 @@ class ApiTests(unittest.TestCase):
         st, out = self.call("GET", "/zone", {"entity": "13_Sudan", "day": "2026-11-19"})
         self.assertEqual([s["story_id"] for s in out["stories"]], ["s03", "s07", "s28"])
         self.assertTrue(all(s["passes_filter"] for s in out["stories"]))
-        st, out = self.call("POST", "/code", body={"entity": "13_Sudan", "day": "2026-11-19"})
-        self.assertEqual(out["coded"], 3)  # codes what the page shows, not the unfiltered top 25
         self.assertEqual(self.call("GET", "/zone", {"entity": "13_Sudan", "filter": "x"})[0], 400)
 
     def test_days_summary_entities(self):
@@ -261,12 +269,6 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.call("GET", "/zone", {"entity": "13_Sudan", "day": "2026-11-21"})[0], 400)
         self.assertEqual(self.call("GET", "/zone", {"entity": "13_Sudan", "day": "2025-01-01"})[0], 400)
         self.assertEqual(self.call("GET", "/elsewhere")[0], 404)
-        self.assertEqual(self.call("POST", "/code", body={"entity": "13_Sudan", "day": "2026-11-19"}, ai_on=False)[0], 503)
-        self.led.cap = 0.0001
-        self.led.alarm_reserve = 0.0
-        st, out = self.call("POST", "/code", body={"entity": "13_Sudan", "day": "2026-11-19", "filter": "all"})
-        self.assertEqual(st, 429)
-        self.assertEqual(FakeCoder.calls, 0)
 
 
 if __name__ == "__main__":

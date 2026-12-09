@@ -4,7 +4,6 @@ import { baselineNote, ratioBase, ratioText, readableHeads, tooFew } from "./sco
 
 // On localhost the site reads scripts/dev_server.py's local API instead of the cloud one.
 const API = ["localhost", "127.0.0.1"].includes(location.hostname) ? `${location.origin}/api` : "https://mc-api-odg3xhcd4a-uc.a.run.app";
-const COST_PER_STORY = 0.0002; // measured 26 Oct 2026: $0.0049 for 25 stories
 
 const app = document.getElementById("app");
 let ENTITIES = null;
@@ -36,7 +35,6 @@ async function call(path, opts) {
   return body;
 }
 const get = (path) => call(path);
-const post = (path, data) => call(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
 
 // Times follow the viewer's setting (tic-time.js: their own zone by default, or Zulu or any zone they pick).
 const when = (iso) => (iso ? window.TicTime.format(iso) : "—");
@@ -603,26 +601,9 @@ async function viewZone(id, params) {
   const days = await get("/days");
   const day = params.get("day") || days.today;
   const filter = params.get("filter") === "all" ? "all" : "terms";
-  const [z, st] = await Promise.all([get(`/zone?entity=${id}&day=${day}&filter=${filter}`), get("/status")]);
-  const uncoded = z.stories.filter((s) => !s.coding).length;
+  const z = await get(`/zone?entity=${id}&day=${day}&filter=${filter}`);
   const go = (d, f) => { location.hash = `#/zone/${id}?day=${d}&filter=${f}`; };
   const dayOpts = [...new Set([days.today, day, ...days.days])].sort().reverse();
-  const msg = h("span", { class: "muted small" });
-  const left = st.budget ? st.budget.view_left_today_usd : 0;
-  const canCode = st.ai === "on" && uncoded > 0 && left >= uncoded * COST_PER_STORY;
-  const btn = h("button", {
-    class: "primary", disabled: !canCode,
-    onclick: async () => {
-      btn.disabled = true; msg.textContent = "Coding with Gemini…";
-      try {
-        const r = await post("/code", { entity: id, day, filter });
-        msg.textContent = `Coded ${r.coded} stories.`;
-        setTimeout(() => render(), 600);
-      } catch (e) {
-        msg.textContent = e.status === 429 ? "Coding is not available right now. Stories stay readable." : `Failed: ${e.message}`;
-      }
-    },
-  }, uncoded ? `Code ${uncoded} stor${uncoded === 1 ? "y" : "ies"} with Gemini` : "All shown stories are coded");
   // Loaded after the page so a slow program feed never holds up the stories.
   const suiteBox = h("div", null, h("p", { class: "muted small" }, "Loading reports from the other programs…"));
   const isZone = ents.zones.some((e) => e.id === id);
@@ -637,8 +618,6 @@ async function viewZone(id, params) {
         dayOpts.map((d) => h("option", { value: d, selected: d === day }, d === days.today ? `${dayLabel(d)} (so far)` : dayLabel(d))))),
       h("label", null, h("input", { type: "checkbox", checked: filter === "terms", onchange: (ev) => go(day, ev.target.checked ? "terms" : "all") }),
         " Only headlines that name the zone")),
-    h("div", { class: "bar" }, btn, msg),
-    st.ai !== "on" ? h("p", { class: "note" }, "AI coding is switched off.") : null,
     z.stories.length
       ? h("ul", { class: "stories panel", "data-tic-fold": true }, z.stories.map(storyItem))
       : h("p", { class: "muted" }, filter === "terms" ? "No headline names this zone for that day. Untick the filter to see every match." : "No stories for that day."),
@@ -698,7 +677,7 @@ async function viewStatus() {
     h("p", { class: "lede" }, "What the pipeline did last and what the AI budget has left."),
     h("div", { class: "grid" },
       stat("AI coding", st.ai === "on" ? "On" : "Off", `${b.month}: $${b.spent_usd.toFixed(b.spent_usd < 1 ? 3 : 2)} of $${b.cap_usd.toFixed(2)} spent`),
-      stat("Left this month", `$${b.left_usd.toFixed(2)}`, `$${b.view_left_today_usd.toFixed(2)} left today for on-view coding`),
+      stat("Left this month", `$${b.left_usd.toFixed(2)}`, "kept for alarm coding"),
       stat("Last ingest run", when(ing.last_run), `${ing.rows_written ?? "—"} rows written`),
       stat("GDELT files through", when(stampIso((ing.gdelt_through || {}).english)), `translated stream: ${when(stampIso((ing.gdelt_through || {}).translation))}`),
       stat("Feeds", feeds, "fresh / late / stale / failing, by expected interval"),
@@ -724,7 +703,7 @@ function viewAbout() {
       li("Free measures run on GDELT's stories: attention, the day's count of stories whose headline names the zone, against the zone's own last 28 days (adjusted for the day of the week). Counting one source keeps each day comparable with the zone's history. On a labelled test, 82% of those stories were on topic, against 42% of everything the matching rules catch."),
       li("Stories from the feeds, searches and Telegram channels appear on each zone page, apart from those counts."),
       li("Each zone and topic page also shows what The Intelligence Company's other programs report there now: travel advisories, embassy posture, airspace and navigational warnings (Cordon), GPS interference (Noisefloor), fire detections and natural hazards (Elements), cyber activity (Vigil) and dated events (Verdict). Each program collects its own data; Watchfloor links to it and does not count it."),
-      li("Google Gemini codes a story only when someone opens a zone or a free alarm fires: relevance, event type (PLOVER), direction, and a plain-English gist. Every coding is cached."),
+      li("Google Gemini codes a story only when a free alarm fires: relevance, event type (PLOVER), direction, and a plain-English gist. Every coding is cached."),
       li("Warning ladders (Watch, Warning, Crisis) with headline-observable indicators are being written for each zone and will be backtested against known onsets.")),
     h("h2", null, "Two-source rule"),
     h("p", null, "An indicator counts once two independent sources report it: different outlets, not both from the same government. An official claim counts once an outlet outside that government reports it too."),
