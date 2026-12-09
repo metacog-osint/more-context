@@ -24,7 +24,9 @@ gcloud functions deploy mc-ingest --gen2 --project=${PROJECT} --region=${REGION}
 
 gcloud functions deploy mc-api --gen2 --project=${PROJECT} --region=${REGION} \
   --runtime=python312 --source=. --entry-point=api --trigger-http --allow-unauthenticated \
-  --service-account=${RUN_SA} --memory=512Mi --timeout=120s --max-instances=1 --concurrency=1 \
+  --service-account=${RUN_SA} --memory=512Mi --timeout=120s --max-instances=1 --concurrency=8 \
   --set-env-vars=MC_BUCKET=${BUCKET},MC_AI=on,MC_STATE=firestore,MC_AI_MONTHLY_CAP_USD=15
 
+# mc-api serves up to 8 requests at once on its one instance (it was 1, so one slow /zone held every other caller):
+# pipeline/api.py locks its cache, computes a miss once and codes one request at a time.
 # Kill switch: redeploy either function with MC_AI=off (or set the cap lower with MC_AI_MONTHLY_CAP_USD).

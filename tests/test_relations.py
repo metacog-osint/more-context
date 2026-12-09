@@ -211,5 +211,27 @@ class CycleHookTests(unittest.TestCase):
             self.assertEqual(sink.read_json(cycle.STATE_KEY)["stories"]["last_day"], "2026-11-13")
 
 
+class CacheKeys(unittest.TestCase):
+    def test_only_the_pages_own_view_is_kept(self):
+        # A caller chooses days (14-120) and detail: those views are worked out from the kept series each time and
+        # never stored, so they cannot fill the cache.
+        from unittest import mock
+        from pipeline import api, relations
+        from pipeline.match import load_catalog
+        api._CACHE.clear()
+        zone = load_catalog()["zones"][0]["id"]
+
+        class Sink:
+            def read_json(self, key):
+                return {"days": []}
+        with mock.patch.object(relations, "zone_view", return_value={"pairs": []}):
+            for params in ({"zone": zone, "days": "30"}, {"zone": zone, "detail": "1"}, {"zone": zone, "days": "91"}):
+                self.assertEqual(api.handle("GET", "/relations", params, None, Sink())[0], 200)
+            self.assertEqual(sorted(api._CACHE), ["relations_series"])
+            self.assertEqual(api.handle("GET", "/relations", {"zone": zone}, None, Sink())[0], 200)
+            self.assertEqual(sorted(api._CACHE), [f"relations:{zone}:None", "relations_series"])
+        api._CACHE.clear()
+
+
 if __name__ == "__main__":
     unittest.main()

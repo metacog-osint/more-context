@@ -59,6 +59,14 @@ def one(fn: str, *args):
 
 
 @unittest.skipIf(not NODE and not os.environ.get("CI"), "Node is not installed here (CI has it)")
+class ZoneDay(unittest.TestCase):
+    def test_a_zone_page_opens_on_the_newest_built_day(self):
+        days = {"days": ["2026-12-08", "2026-12-07"], "today": "2026-12-09"}
+        self.assertEqual(run([["zoneDay", [None, days]], ["zoneDay", ["2026-12-09", days]],
+                              ["zoneDay", ["2026-12-07", days]], ["zoneDay", [None, {"days": [], "today": "2026-12-09"}]]]),
+                         ["2026-12-08", "2026-12-09", "2026-12-07", "2026-12-09"])
+
+
 class RatioAndZ(unittest.TestCase):
     def test_low_count_topic_is_too_few_to_judge(self):
         for s, count in ((GNSS_22, 1), (GNSS_25, 4), (GNSS_22, 0)):

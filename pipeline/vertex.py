@@ -112,11 +112,21 @@ def request_body(system: str, prompt: str, stories: int, thinking_level: str | N
     }
 
 
+def usage_counts(resp) -> dict:
+    """Token counts a response reports, as numbers whatever else the response holds (0 for a count that is missing,
+    null or not a number), so spend can be counted before the answer is read."""
+    usage = resp.get("usageMetadata") if isinstance(resp, dict) else None
+    usage = usage if isinstance(usage, dict) else {}
+
+    def n(key: str) -> int:
+        v = usage.get(key)
+        return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else 0
+    return {"in": n("promptTokenCount"), "out": n("candidatesTokenCount"), "thinking": n("thoughtsTokenCount")}
+
+
 def parse_response(resp: dict) -> tuple[dict | None, dict, str]:
     """(parsed JSON answer or None, usage counts, finish reason). Thought parts are skipped."""
-    usage = resp.get("usageMetadata") or {}
-    counts = {"in": usage.get("promptTokenCount", 0), "out": usage.get("candidatesTokenCount", 0),
-              "thinking": usage.get("thoughtsTokenCount", 0)}
+    counts = usage_counts(resp)
     cands = resp.get("candidates") or []
     if not cands:
         return None, counts, "NO_CANDIDATES"
@@ -185,11 +195,17 @@ class Coder:
                 if e.code in (400, 401, 403, 404):
                     return  # a setup problem; repeating it would only fail again
                 continue
-            answer, counts, finish = parse_response(resp)
+            # Spend first: the tokens are billed whether or not the answer can be read, and the caller settles the
+            # ledger with `spent` even when this generator raises.
+            counts = usage_counts(resp)
             self.usage["requests"] += 1
             for k in ("in", "out", "thinking"):
                 self.usage[k] += counts[k]
             self.spent += cost(counts["in"], counts["out"] + counts["thinking"], self.model, prices=self.prices)
+            try:
+                answer, _counts, finish = parse_response(resp)
+            except Exception as e:  # a response shaped unlike any Vertex documents
+                answer, finish = None, f"unreadable response: {type(e).__name__}"
             if answer is None:
                 yield req, [], [f"no usable answer (finish {finish})"]
             else:
