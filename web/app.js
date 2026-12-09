@@ -666,7 +666,7 @@ async function viewZone(id, params) {
       h("a", { href: "https://noisefloor.theintelligence.company", target: "_blank", rel: "noopener noreferrer" }, "Noisefloor"), "), fire detections and natural hazards (",
       h("a", { href: "https://elements.theintelligence.company/", target: "_blank", rel: "noopener noreferrer" }, "Elements"), "), cyber activity (",
       h("a", { href: "https://vigil.theintelligence.company", target: "_blank", rel: "noopener noreferrer" }, "Vigil"), ") and dated events (",
-      h("a", { href: "https://metacog-osint.github.io/verdict/", target: "_blank", rel: "noopener noreferrer" }, "Verdict"),
+      h("a", { href: "https://verdict.theintelligence.company/", target: "_blank", rel: "noopener noreferrer" }, "Verdict"),
       "). Each program collects its own data; Watchfloor links to it and does not count it above."),
     suiteBox,
   );
