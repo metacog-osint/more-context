@@ -271,6 +271,43 @@ class ApiTests(unittest.TestCase):
         self.assertNotIn("k1", api._CACHE)
         self.assertIn(f"k{api.CACHE_MAX + 9}", api._CACHE)
 
+    def test_large_kinds_weigh_more_in_the_cache(self):
+        for i in range(60):
+            api._cached(f"countries:2026-01-{i:02d}", 60, lambda: {"a": 1})
+        self.assertEqual(len(api._CACHE), api.CACHE_MAX // api.CACHE_WEIGHT["countries"])
+        api._cached("tiers:x", 60, lambda: 1)
+        self.assertIn("tiers:x", api._CACHE)
+
+    def test_a_slow_miss_does_not_hold_up_another_key(self):
+        import threading
+        started, release, got = threading.Event(), threading.Event(), []
+
+        def slow():
+            started.set()
+            release.wait(5)
+            return "slow"
+        t = threading.Thread(target=lambda: got.append(api._cached("slow-key", 60, slow)))
+        t.start()
+        self.assertTrue(started.wait(5))
+        self.assertEqual(api._cached("other-key", 60, lambda: "quick"), "quick")  # returned while slow-key is held
+        self.assertEqual(got, [])
+        release.set()
+        t.join()
+        self.assertEqual(got, ["slow"])
+
+    def test_a_second_coding_request_is_turned_away_not_queued_for_ever(self):
+        api.CODE_WAIT_S, kept = 0.01, api.CODE_WAIT_S
+        api._CODE_LOCK.acquire()
+        try:
+            st, out = self.call("POST", "/code", body={"entity": "13_Sudan", "day": "2026-11-19", "filter": "all"})
+        finally:
+            api._CODE_LOCK.release()
+            api.CODE_WAIT_S = kept
+        self.assertEqual((st, FakeCoder.calls), (429, 0))
+        self.assertIn("another coding request", out["error"])
+        st, out = self.call("POST", "/code", body={"entity": "13_Sudan", "day": "2026-11-19", "filter": "all"})
+        self.assertEqual((st, out["coded"]), (200, 25))  # the lock was given back
+
     def test_a_miss_is_computed_once_when_requests_arrive_together(self):
         import threading
         import time as clock

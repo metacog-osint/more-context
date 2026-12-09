@@ -93,7 +93,9 @@ def _times(x: dict | None, count: int | None = None) -> str:
         return f"at {count}, usually 3 or fewer (z {x['z']:.1f})"
     r = x.get("ratio_shown", x.get("ratio"))
     own, med, exp = x.get("ratio"), x.get("median90"), x.get("expected")
-    if r is not None and own is not None and med is not None and exp is not None and med > exp:
+    if r is not None and not x.get("floored") and med is not None and exp is not None and med > exp:
+        if own is None:  # nothing was expected, so there is no 28-day ratio to give
+            return f"{r:.1f}x its 90-day median (z {x['z']:.1f})"
         return f"{own:.1f}x its last 28 days (z {x['z']:.1f}), {r:.1f}x its 90-day median"
     ratio = f"{r:.1f}x normal" if r is not None else "normal not known"
     return f"{ratio} (z {x['z']:.1f})"

@@ -51,13 +51,17 @@ CODING_FIELDS = ("relevance", "belongs_to", "event_type", "quad", "direction", "
                  "confidence", "gist", "model", "coded_at", "source")
 CORS = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Max-Age": "3600"}
-CACHE_MAX = 64  # entries. Callers choose the keys (day, zone, country), so the cache drops its least recently
-#                 used entry past this: at about 1.5 MB for the largest kind kept (a day of /countries) it stays
-#                 under 100 MB of the instance's 512.
+CACHE_MAX = 256  # units. Callers choose the keys (day, zone, country), so the cache drops its least recently used
+#                  entries past this. Most entries are one unit (a few KB to about 0.3 MB); the large kinds weigh
+#                  more (CACHE_WEIGHT), so the whole stays near 100 MB of the instance's 512 whatever is asked for.
+#                  One /feed alone uses about 38 small entries (35 days of tiers), which a smaller cap would churn.
+CACHE_WEIGHT = {"countries": 8, "relations_series": 8, "violent": 2}  # by the key's first part
+CODE_WAIT_S = 60  # how long a coding request waits for the one before it, well inside the 120 s request limit
 ZONE_TTL_OPEN, ZONE_TTL_BUILT = 600, 3600  # /zone: today and yesterday still change; an older day is built
 _CACHE: OrderedDict[str, tuple[float, object]] = OrderedDict()
 _CACHE_LOCK = threading.Lock()  # guards _CACHE itself
-_FILL_LOCK = threading.RLock()  # one miss is computed at a time, so requests that arrive together share one read
+_FILL_LOCKS: dict[str, threading.Lock] = {}  # one per key: requests for the same miss share one read, and a slow
+#                                              miss never holds up a different key
 _CODE_LOCK = threading.Lock()  # one coding request at a time: two at once could send the same stories twice
 _MATCHER: TermMatcher | None = None
 
@@ -77,11 +81,12 @@ def _fresh(key: str, ttl: float):
 
 def _cached(key: str, ttl: float, fn):
     """`fn()` kept for `ttl` seconds under `key`, in a cache of at most CACHE_MAX entries (least recently used
-    out first). Safe when requests run in threads: a miss is computed once, under _FILL_LOCK."""
+    out first). Safe when requests run in threads: a miss is computed once, under that key's own lock. `fn` must
+    not ask for the same key again."""
     hit = _fresh(key, ttl)
     if hit:
         return hit[1]
-    with _FILL_LOCK:
+    with _fill_lock(key):
         hit = _fresh(key, ttl)  # another request filled it while this one waited
         if hit:
             return hit[1]
@@ -90,9 +95,20 @@ def _cached(key: str, ttl: float, fn):
             with _CACHE_LOCK:
                 _CACHE[key] = (time.time(), value)
                 _CACHE.move_to_end(key)
-                while len(_CACHE) > CACHE_MAX:
+                while len(_CACHE) > 1 and sum(_weight(k) for k in _CACHE) > CACHE_MAX:
                     _CACHE.popitem(last=False)
     return value
+
+
+def _weight(key: str) -> int:
+    return CACHE_WEIGHT.get(key.split(":", 1)[0], 1)
+
+
+def _fill_lock(key: str) -> threading.Lock:
+    with _CACHE_LOCK:
+        if len(_FILL_LOCKS) > 4 * CACHE_MAX:  # callers choose the keys: start again rather than grow. A lock
+            _FILL_LOCKS.clear()               # dropped while held costs one repeated read at worst.
+        return _FILL_LOCKS.setdefault(key, threading.Lock())
 
 
 def _forget(key: str) -> None:
@@ -174,7 +190,11 @@ def zone_view(sink, eid: str, d: date, filtered: bool, today: date) -> tuple[lis
         stories, feeds = ondemand.day_both(sink, eid, d)
         return zone_stories(sink, eid, d, filtered, stories), feeds[:MAX_FEED_STORIES]
     ttl = ZONE_TTL_OPEN if d >= today - timedelta(days=1) else ZONE_TTL_BUILT
-    return _cached(f"zone:{eid}:{d}:{'terms' if filtered else 'all'}", ttl, load)
+    return _cached(_zone_key(eid, d, filtered), ttl, load)
+
+
+def _zone_key(eid: str, d: date, filtered: bool) -> str:
+    return f"zone:{eid}:{d}:{'terms' if filtered else 'all'}"
 
 
 def _summary(sink, d: str, catalog) -> dict | None:
@@ -327,12 +347,18 @@ def handle(method: str, path: str, params: dict, body: dict | None, sink, *, ai_
             if not ai_on:
                 return 503, {"error": "AI coding is switched off", "budget": ledger.status()}
             ids = [s["story_id"] for s, _ in zone_view(sink, eid, d, filtered, today)[0]]
+            if not _CODE_LOCK.acquire(timeout=CODE_WAIT_S):
+                return 429, {"error": "another coding request is still running; try again in a minute",
+                             "budget": ledger.status()}
             try:
-                with _CODE_LOCK:
-                    r = code(sink, eid, d, "view", ledger=ledger, story_ids=ids)
+                r = code(sink, eid, d, "view", ledger=ledger, story_ids=ids)
             except BudgetExceeded:
                 return 429, {"error": "AI budget for now is used up; stories stay readable without coding",
                              "budget": ledger.status()}
+            finally:
+                _CODE_LOCK.release()
+            if r["stories"] < len(ids):  # the day was regrouped since the page was kept: show it afresh next time
+                _forget(_zone_key(eid, d, filtered))
             return 200, {k: r[k] for k in ("entity", "day", "stories", "already_coded", "coded", "cost_usd")}
         if method == "GET" and path == "/countries":
             days = _cached("country_days", 300, lambda: country_days(sink))

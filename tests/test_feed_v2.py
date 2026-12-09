@@ -212,6 +212,9 @@ class Build(unittest.TestCase):
         c["countries"]["BR"]["violent_score"].update(median90=600, ratio_shown=1.81)
         title = by_id(feed_v2.build(summary(), c, now=NOW))["country:BR:violence"]["properties"]["title"]
         self.assertIn("1.8x normal (z 2.9)", title)
+        # nothing expected over the last 28 days: only the median ratio can be given, and it is named
+        self.assertEqual(feed_v2._times({"z": 6.0, "expected": 0.0, "ratio": None, "median90": 4, "ratio_shown": 2.5,
+                                         "floored": False}, 10), "2.5x its 90-day median (z 6.0)")
 
     def test_missing_country_data_is_partial_not_quiet(self):
         fc = feed_v2.build(summary(), None, now=NOW)
