@@ -60,7 +60,14 @@ function setNav(name) {
 function show(...nodes) {
   app.replaceChildren(...nodes.flat(Infinity).filter((n) => n !== null && n !== undefined && n !== false));
   window.scrollTo(0, 0);
+  // Each route has its own browser title, taken from the page's heading.
+  const h1 = app.querySelector("h1");
+  const home = !location.hash.replace(/^#\/?/, "").split("?")[0];
+  document.title = h1 && !home ? `${h1.textContent} · Watchfloor` : "Watchfloor";
 }
+
+// The skip link moves focus without touching the hash, which the router reads as a page address.
+document.querySelector("a.skip")?.addEventListener("click", (ev) => { ev.preventDefault(); app.focus(); });
 
 function fail(e) {
   show(h("h1", null, "Something went wrong"), h("p", { class: "err" }, e.message || String(e)),
