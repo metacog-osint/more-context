@@ -1,5 +1,5 @@
 {
- "catalog_version": "2026-11-14.1",
+ "catalog_version": "2026-12-14.1",
  "notes": "Draft list, not yet approved. group = the perspective a source speaks from (used for framing divergence); owner = state | public | private | intergovernmental | ngo. domains tag GDELT articles with the same groups, so outlets without a usable feed still count. rss_status: active (polled) | candidate (retry) | dropped (reason in rss_note) | none (GDELT only). expected_minutes = normal gap between new items, calibrated from the 26 Oct probe. clock_skew_hours = hours to subtract from a feed that labels local time as UTC. format: telegram = a public channel's web preview (t.me/s/<channel>), parsed by pipeline/telegram.py. Front-line sources added 27 Oct 2026; two-source rule: an indicator hit counts once two independent sources report it (different outlets, not both from the same government).",
  "groups": {
   "western_public": "Western public broadcasters",
@@ -21,6 +21,7 @@
   "western_wire": "Western news wires",
   "russian_independent": "Russian independent and exile media",
   "russian_milblog": "Russian military bloggers (pro-war Telegram channels)",
+  "arab_regional": "Arab press outside the Gulf (Levant and Egypt)",
   "search": "Saved news searches (Google News, one query per zone or topic)"
  },
  "sources": [
@@ -2179,6 +2180,240 @@
    ],
    "rss_status": "active",
    "rss_note": "Read through a Google News site: search since 31 Oct 2026: GDELT carries none of it (0 on 29-30 Oct 2026). From a home connection on 31 Oct the search returned 9 usable items in 24 h; not yet seen from the cloud."
+  },
+  {
+   "id": "tv24_ua",
+   "name": "24 Kanal (24tv.ua)",
+   "url": "https://24tv.ua/",
+   "group": "ukrainian",
+   "owner": "private",
+   "lang": "ukr",
+   "focus": [
+    "01_Ukraine_Conflict",
+    "07_Russia_NATO"
+   ],
+   "domains": [
+    "24tv.ua"
+   ],
+   "rss_status": "none",
+   "rss_note": "GDELT only: added to widen framing coverage; no feed checked"
+  },
+  {
+   "id": "unn_ua",
+   "name": "Ukrainian National News (UNN)",
+   "url": "https://unn.ua/",
+   "group": "ukrainian",
+   "owner": "private",
+   "lang": "rus",
+   "focus": [
+    "01_Ukraine_Conflict",
+    "07_Russia_NATO"
+   ],
+   "domains": [
+    "unn.ua"
+   ],
+   "rss_status": "none",
+   "rss_note": "GDELT only: added to widen framing coverage; no feed checked"
+  },
+  {
+   "id": "mignews",
+   "name": "MIGnews",
+   "url": "https://mignews.com/",
+   "group": "israeli",
+   "owner": "private",
+   "lang": "rus",
+   "focus": [
+    "10_Israel_Gaza_Lebanon",
+    "11_Iran_Red_Sea"
+   ],
+   "domains": [
+    "mignews.com"
+   ],
+   "rss_status": "none",
+   "rss_note": "GDELT only: added to widen framing coverage; no feed checked"
+  },
+  {
+   "id": "aif_ru",
+   "name": "Argumenty i Fakty",
+   "url": "https://aif.ru/",
+   "group": "russian_state",
+   "owner": "state",
+   "lang": "rus",
+   "focus": [
+    "01_Ukraine_Conflict",
+    "07_Russia_NATO"
+   ],
+   "domains": [
+    "aif.ru"
+   ],
+   "rss_status": "none",
+   "rss_note": "GDELT only: added to widen framing coverage; no feed checked"
+  },
+  {
+   "id": "vz_ru",
+   "name": "Vzglyad (vz.ru)",
+   "url": "https://vz.ru/",
+   "group": "russian_state",
+   "owner": "private",
+   "lang": "rus",
+   "focus": [
+    "01_Ukraine_Conflict",
+    "07_Russia_NATO"
+   ],
+   "domains": [
+    "vz.ru"
+   ],
+   "rss_status": "none",
+   "rss_note": "GDELT only: added to widen framing coverage; no feed checked"
+  },
+  {
+   "id": "life_ru",
+   "name": "Life.ru",
+   "url": "https://life.ru/",
+   "group": "russian_state",
+   "owner": "private",
+   "lang": "rus",
+   "focus": [
+    "01_Ukraine_Conflict",
+    "07_Russia_NATO"
+   ],
+   "domains": [
+    "life.ru"
+   ],
+   "rss_status": "none",
+   "rss_note": "GDELT only: added to widen framing coverage; no feed checked"
+  },
+  {
+   "id": "china_military_81cn",
+   "name": "China Military Online (81.cn)",
+   "url": "https://81.cn/",
+   "group": "chinese_state",
+   "owner": "state",
+   "lang": "zho",
+   "focus": [
+    "03_Korea_Peninsula",
+    "08_South_China_Sea",
+    "16_Myanmar"
+   ],
+   "domains": [
+    "81.cn"
+   ],
+   "rss_status": "none",
+   "rss_note": "GDELT only: added to widen framing coverage; no feed checked"
+  },
+  {
+   "id": "ani_news",
+   "name": "ANI (Asian News International)",
+   "url": "https://aninews.in/",
+   "group": "south_asian",
+   "owner": "private",
+   "lang": "eng",
+   "focus": [
+    "06_India_Pakistan",
+    "T1_Critical_Minerals",
+    "T2_Semiconductors",
+    "T5_Sanctions_Shadow_Fleet"
+   ],
+   "domains": [
+    "aninews.in"
+   ],
+   "rss_status": "none",
+   "rss_note": "GDELT only: added to widen framing coverage; no feed checked"
+  },
+  {
+   "id": "times_of_india",
+   "name": "The Times of India",
+   "url": "https://timesofindia.indiatimes.com/",
+   "group": "south_asian",
+   "owner": "private",
+   "lang": "eng",
+   "focus": [
+    "06_India_Pakistan",
+    "T2_Semiconductors",
+    "T3_Undersea_Infrastructure"
+   ],
+   "domains": [
+    "timesofindia.indiatimes.com"
+   ],
+   "rss_status": "none",
+   "rss_note": "GDELT only: added to widen framing coverage; no feed checked"
+  },
+  {
+   "id": "economic_times",
+   "name": "The Economic Times",
+   "url": "https://economictimes.indiatimes.com/",
+   "group": "south_asian",
+   "owner": "private",
+   "lang": "eng",
+   "focus": [
+    "06_India_Pakistan",
+    "11_Iran_Red_Sea",
+    "T2_Semiconductors"
+   ],
+   "domains": [
+    "economictimes.indiatimes.com"
+   ],
+   "rss_status": "none",
+   "rss_note": "GDELT only: added to widen framing coverage; no feed checked"
+  },
+  {
+   "id": "manila_times",
+   "name": "The Manila Times",
+   "url": "https://manilatimes.net/",
+   "group": "southeast_asian",
+   "owner": "private",
+   "lang": "eng",
+   "focus": [
+    "08_South_China_Sea",
+    "T1_Critical_Minerals",
+    "T3_Undersea_Infrastructure",
+    "T4_GNSS_Counterspace"
+   ],
+   "domains": [
+    "manilatimes.net"
+   ],
+   "rss_status": "none",
+   "rss_note": "GDELT only: added to widen framing coverage; no feed checked"
+  },
+  {
+   "id": "alquds_jerusalem",
+   "name": "Al-Quds (Jerusalem)",
+   "url": "https://alquds.com/",
+   "group": "arab_regional",
+   "owner": "private",
+   "lang": "ara",
+   "focus": [
+    "03_Korea_Peninsula",
+    "10_Israel_Gaza_Lebanon",
+    "11_Iran_Red_Sea",
+    "12_Sahel_West_Africa",
+    "13_Sudan",
+    "14_DRC_Rwanda",
+    "16_Myanmar"
+   ],
+   "domains": [
+    "alquds.com"
+   ],
+   "rss_status": "none",
+   "rss_note": "GDELT only: added to widen framing coverage; no feed checked"
+  },
+  {
+   "id": "shorouk_news",
+   "name": "Al-Shorouk (Egypt)",
+   "url": "https://shorouknews.com/",
+   "group": "arab_regional",
+   "owner": "private",
+   "lang": "ara",
+   "focus": [
+    "10_Israel_Gaza_Lebanon",
+    "11_Iran_Red_Sea",
+    "13_Sudan"
+   ],
+   "domains": [
+    "shorouknews.com"
+   ],
+   "rss_status": "none",
+   "rss_note": "GDELT only: added to widen framing coverage; no feed checked"
   }
  ]
 }
