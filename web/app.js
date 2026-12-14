@@ -734,6 +734,10 @@ function viewAbout() {
       li("Codings are machine-generated and can be wrong; counts come from automated matching."),
       li("Coverage reflects what outlets publish, not what happens. A spike in reporting is not a measured change on the ground."),
       li("Attention counts follow GDELT's coverage, which leaves out several major outlets. Watchfloor's own feeds and searches fill part of that gap on the zone pages, but are not counted.")),
+    h("h2", null, "Watchfloor and Context"),
+    h("p", null, "Both read GDELT's world news for the same zones and topics, but measure different things. Watchfloor works story by story: every 15 minutes it builds stories from GDELT and from outlets GDELT does not carry, and it is writing warning indicators that count only when two independent sources report them. ",
+      h("a", { href: "https://context.theintelligence.company" }, "Context"),
+      ", The Intelligence Company's other news program, measures the coverage itself: twice a day it counts how much the press writes about each zone, in what tone, and how outlet groups and languages frame it, and compares each 12-hour shift with the same shift on the zone's past 14 days. Use Watchfloor to follow what is being reported and whether something has changed; use Context to see how a zone is being covered and whether that coverage has shifted."),
     h("p", null, h("a", { href: "#/sources" }, "Sources and their terms"), " · ", h("a", { href: "#/terms" }, "Terms of use")),
   ));
 }
