@@ -141,3 +141,7 @@ h3 { font-size: 15px; margin: 16px 0 8px; }
 .sw.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--event); }
 .leaflet-tooltip, .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--panel); color: var(--ink); }
 @media (max-width: 640px) { .map { height: 420px; } nav a { padding: 6px 7px; } .top-inner { gap: 6px; padding-top: 6px; padding-bottom: 6px; } }
+
+/* Skip link: off screen until it has the keyboard focus. */
+.skip { position: absolute; left: -999px; top: 0; z-index: 2000; background: var(--panel); color: var(--ink); padding: .4rem .8rem; }
+.skip:focus { left: .5rem; }
