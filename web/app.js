@@ -194,9 +194,13 @@ const MEASURES = {
   urls: { label: "Attention", noun: "articles reporting events located there", short: "attention" },
 };
 const MEASURE_ORDER = ["violent", "urls"];
-// The examples are two of the country's articles for the day (lead-paragraph events first), one set for every row
-// of the country: not chosen for violence or checked for the place, so they are not evidence for the row.
-const EXAMPLES_NOTE = "Examples are two of the day's articles GDELT placed in the country, the same for its attention and violence rows: they are not chosen for violence or checked, so they do not show why a row is listed.";
+// Attention rows show two of the country's articles for the day, any topic (lead-paragraph events first). Violence
+// rows show articles of the day's violent events placed in the country, the events the map shows (lead-paragraph
+// events first), when the API sends them (`violent_samples`). Neither set is checked for the place or the topic,
+// so they are not evidence for the row.
+const EXAMPLES_NOTE = "Attention rows show two of the day's articles GDELT placed in the country, any topic. Violence rows show articles of the day's violent events GDELT placed there, the same events as on the map. GDELT's coding and placing are automated and not checked, so an example may be about another place or not be violence.";
+const EXAMPLES_NOTE_OLD = "Examples are two of the day's articles GDELT placed in the country, the same for its attention and violence rows: they are not chosen for violence or checked, so they do not show why a row is listed.";
+const violentExamples = (data, metric) => metric === "violent" && !!data.violent_samples;
 
 function zoneLinks(c, ents, day) {
   const ids = c.zones || [];
@@ -231,7 +235,7 @@ function countryRows(ccs, data, metric, kind, ents) {
   return ccs.map((cc) => {
     const c = data.countries[cc] || {};
     const s = c[`${metric}_score`] || {};
-    const heads = readableHeads(data.samples[cc]);
+    const heads = readableHeads(violentExamples(data, metric) ? data.violent_samples[cc] : data.samples[cc]);
     return h("tr", null,
       h("td", null, h("strong", null, c.name || cc), h("div", { class: "meta" }, zoneLinks(c, ents, data.day))),
       h("td", { class: "num" }, (c[metric] ?? 0).toLocaleString(), originsNote((c.origins || {})[metric], c[metric])),
@@ -250,7 +254,9 @@ function countryTable(title, sub, ccs, data, metric, kind, ents) {
       ? h("div", { class: "panel" }, h("table", { "data-tic-fold": true },
         h("thead", null, h("tr", null, h("th", null, "Country"), h("th", { class: "num" }, "Articles"),
           h("th", null, kind === "rising" ? "Vs normal" : "Vs 90 days"),
-          h("th", { class: "hide-sm", title: EXAMPLES_NOTE }, "Examples, any topic"))),
+          violentExamples(data, metric)
+            ? h("th", { class: "hide-sm", title: EXAMPLES_NOTE }, "Examples, violent events")
+            : h("th", { class: "hide-sm", title: data.violent_samples ? EXAMPLES_NOTE : EXAMPLES_NOTE_OLD }, "Examples, any topic"))),
         h("tbody", null, countryRows(ccs, data, metric, kind, ents))))
       : h("p", { class: "muted" }, "None today."),
   ];
@@ -275,7 +281,7 @@ async function viewRising(params) {
     h("p", { class: "lede" }, "Every country, not just the watched zones, compared with its own normal, so a new crisis shows up before anyone adds a zone. Counts are articles in GDELT's event data whose events are located in the country."),
     h("div", { class: "bar" }, h("label", null, "UTC day ", picker), h("a", { href: `#/map?day=${data.day}` }, "See it on the map")),
     sections,
-    h("p", { class: "muted small" }, `${EXAMPLES_NOTE} Headlines are read from article links and may be shortened; links with no readable headline are left out. GDELT's automated event coding is noisy: treat a row as a pointer to check, not a finding.`),
+    h("p", { class: "muted small" }, `${data.violent_samples ? EXAMPLES_NOTE : EXAMPLES_NOTE_OLD} Headlines are read from article links and may be shortened; links with no readable headline are left out. GDELT's automated event coding is noisy: treat a row as a pointer to check, not a finding.`),
   );
 }
 

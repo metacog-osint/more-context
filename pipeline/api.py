@@ -260,14 +260,55 @@ def _tier_history(sink, d: str, days: list[str], catalog: dict, feed_v2) -> list
     return out
 
 
+VIOLENT_SAMPLES = 2
+
+
+def violent_samples(rows: list[dict], ccs: set[str], n: int = VIOLENT_SAMPLES) -> dict[str, list[dict]]:
+    """Example headlines for the violence rows: per country, the articles of the day's placed violent events there
+    (the events the map shows), lead-paragraph events first, then by sources and articles. Only links whose words
+    read as a headline are kept, and one headline is shown once."""
+    best: dict[str, dict[str, tuple]] = {}
+    for r in rows:
+        cc, url = r.get("cc"), str(r.get("url") or "")
+        if cc not in ccs or r.get("lat") is None or r.get("lon") is None or not url.startswith(("http://", "https://")):
+            continue
+        key = (1 if r.get("root") else 0, r.get("sources") or 0, r.get("articles") or 0)
+        b = best.setdefault(cc, {})
+        if url not in b or key > b[url]:
+            b[url] = key
+    out = {}
+    for cc, b in best.items():
+        picked, seen = [], set()
+        for url, _ in sorted(b.items(), key=lambda kv: (tuple(-x for x in kv[1]), kv[0])):
+            title = _slug_title(url)
+            if title and title.lower() not in seen:
+                seen.add(title.lower())
+                picked.append({"url": url, "title": title})
+                if len(picked) == n:
+                    break
+        out[cc] = picked
+    return out
+
+
 def _countries(sink, d: str) -> dict | None:
-    c = sink.read_json(f"stories/{d[:4]}/{d[5:7]}/{d[8:10]}/countries.json")
+    stem = f"stories/{d[:4]}/{d[5:7]}/{d[8:10]}"
+    c = sink.read_json(f"{stem}/countries.json")
     if not c:
         return None
     samples = {cc: [{"url": u, "title": _slug_title(u)} for u in urls if u.startswith(("http://", "https://"))]
                for cc, urls in (c.get("samples") or {}).items()}
+    lists = c.get("lists") or {}
+    vccs = {cc for l in (lists.get("violent") or {}).values() for cc in (l or [])}
+    vsamples = {}
+    if vccs:
+        try:
+            rows = sink.read_lines(f"{stem}/violent.jsonl") if sink.exists(f"{stem}/violent.jsonl") else []
+            vsamples = {cc: [] for cc in vccs} | violent_samples(rows, vccs)
+        except Exception:  # the counts must still be served; the page then falls back to any-topic examples
+            vsamples = None
     return {"day": c["day"], "partial": c.get("partial"), "files": c.get("files"), "scored": c.get("scored"),
-            "lists": c.get("lists") or {}, "countries": c.get("countries") or {}, "samples": samples}
+            "lists": lists, "countries": c.get("countries") or {}, "samples": samples,
+            "violent_samples": vsamples}
 
 
 def _violent(sink, d: date, ccs: set[str], zones: list[str] | None = None) -> list[dict]:

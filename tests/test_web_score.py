@@ -168,7 +168,8 @@ class PageUsesTheRules(unittest.TestCase):
         app = (WEB / "app.js").read_text(encoding="utf-8")
         self.assertIn('from "./score.js"', app)
         rows = app[app.index("function countryRows"):app.index("function countryTable")]
-        self.assertIn("readableHeads(data.samples[cc])", rows)
+        # Both example sets (any topic, and violent events for violence rows) go through readableHeads.
+        self.assertIn("readableHeads(violentExamples(data, metric) ? data.violent_samples[cc] : data.samples[cc])", rows)
         self.assertNotIn("hostname", rows)
         self.assertNotIn("Sample headlines", app)
 
