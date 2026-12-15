@@ -645,6 +645,7 @@ async function viewZone(id, params) {
     h("p", { class: "small" }, h("a", { href: `#/?day=${days.days.includes(day) ? day : days.days[0] || ""}` }, "← All zones")),
     h("h1", null, ent.name),
     h("p", { class: "lede" }, ent.profile),
+    isZone ? h("p", { class: "muted small" }, ATTENTION_LIMIT) : null,
     h("div", { class: "bar" },
       h("label", null, "UTC day ", h("select", { onchange: (ev) => go(ev.target.value, filter) },
         dayOpts.map((d) => h("option", { value: d, selected: d === day }, d === days.today ? `${dayLabel(d)} (so far)` : dayLabel(d))))),
@@ -720,6 +721,9 @@ async function viewStatus() {
 }
 
 // ---------- Static pages ----------
+// Shown on each zone page and in About: what the attention figure can and cannot show.
+const ATTENTION_LIMIT = "Attention measures whether the amount of coverage is unusual for this zone, not whether something happened. A zone at war is in the news every day, so even a deadly strike is one story among thousands and seldom moves its count out of the usual range.";
+
 function viewAbout() {
   setNav("about");
   const li = (...t) => h("li", null, ...t);
@@ -746,6 +750,7 @@ function viewAbout() {
       li("Watchfloor sees headlines, languages, outlets and source groups, not full article text."),
       li("Codings are machine-generated and can be wrong; counts come from automated matching."),
       li("Coverage reflects what outlets publish, not what happens. A spike in reporting is not a measured change on the ground."),
+      li(ATTENTION_LIMIT),
       li("Attention counts follow GDELT's coverage, which leaves out several major outlets. Watchfloor's own feeds and searches fill part of that gap on the zone pages, but are not counted.")),
     h("h2", null, "Watchfloor and Context"),
     h("p", null, "Both read GDELT's world news for the same zones and topics, but measure different things. Watchfloor works story by story: every 15 minutes it builds stories from GDELT and from outlets GDELT does not carry, and it is writing warning indicators that count only when two independent sources report them. ",
