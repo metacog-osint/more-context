@@ -36,7 +36,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "doctrine" / "kit" / "python"))
-from tic_doctrine import CONTRACT, CONTRACT_REV, contract, registers, vocab  # noqa: E402
+from tic_doctrine import __version__ as KIT, CONTRACT, CONTRACT_REV, CONTRACT_REV_LATEST, contract, registers, vocab  # noqa: E402
 from pipeline.zone_scope import scope_id  # noqa: E402
 
 SITE = "https://watchfloor.theintelligence.company"
@@ -213,6 +213,18 @@ def last_change(subject: str, tier: str, day: str, states: list[tuple[str, dict]
     return "none", None
 
 
+def _health(day: str, published: str, now: datetime, no_countries: bool) -> dict:
+    """The header's health member (contract revision 2.2): one entry per source lane, judged by the built day's age.
+    A day is built early the next UTC day, so one day old is fresh. Without country counts the Events lane is failing."""
+    age = (now.astimezone(timezone.utc).date() - date.fromisoformat(day)).days
+    state = "fresh" if age <= 1 else "late" if age == 2 else "stale"
+    lane = {"state": state, "checked_at": published, "last_ok": published, "data_as_of": f"{day}T00:00:00Z"}
+    events = dict(lane)
+    if no_countries:
+        events.update(state="failing", last_ok=None, data_as_of=None, detail="No country counts for this day.")
+    return {GKG["id"]: lane, EVENTS["id"]: events}
+
+
 def build(summary: dict, countries: dict | None, *, catalog: dict | None = None, fips: dict | None = None,
           now: datetime | None = None, history: list[tuple[str, dict]] | None = None) -> dict:
     """The day's FeatureCollection. `summary` and `countries` are the API's /summary and /countries bodies. `history`
@@ -384,7 +396,8 @@ def build(summary: dict, countries: dict | None, *, catalog: dict | None = None,
             dropped.append({"id": f["properties"].get("id"), "errors": errs})
         else:
             kept.append(f)
-    return {"type": "FeatureCollection", "contract": CONTRACT, "contract_rev": CONTRACT_REV, "program": "watchfloor",
+    return {"type": "FeatureCollection", "contract": CONTRACT, "contract_rev": CONTRACT_REV_LATEST, "program": "watchfloor",
+            "kit": KIT, "health": _health(day, published, now, no_countries),
             "day": day,
             "generated_at": _utc(now),
             "licence": f"Watchfloor terms of use ({SITE}/#/terms); news data from The GDELT Project under its terms",
