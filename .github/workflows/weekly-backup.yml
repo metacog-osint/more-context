@@ -57,24 +57,23 @@ jobs:
           diff -rq work/firestore work/restore-firestore >/dev/null || { echo "::error::restored Firestore snapshot differs from the dump"; exit 1; }
           python -I tools/firestore_dump.py --out work/restore-firestore --check-only
 
-      # The listing is taken first and the copy after, so every listed object already exists when the copy runs.
-      # Watchfloor writes to the bucket every 15 minutes: an object created after the listing may be copied too
-      # (it is kept, and the next week's listing names it); only a listed object missing from the copy fails.
-      - name: Bucket, list every object's metadata, then copy every object as stored (gzip kept)
+      # Incremental: the previous snapshot comes back from the private archive (a GitHub download, no bucket
+      # egress), then only listed objects whose size or MD5 differ from the local copy are fetched from the bucket,
+      # and files the listing no longer names are removed. The folder ends as a full copy would leave it.
+      # If the restore fails, the folder starts empty and every object is fetched.
+      - name: Bucket, restore the previous snapshot as the starting copy
         run: |
+          python -I tools/tic_archive.py restore --program watchfloor --lane bucket --dest work/bucket \
+            || { echo "::warning::previous bucket snapshot not restored; fetching every object"; rm -rf work/bucket; }
           mkdir -p work/bucket/objects work/bucket/meta
+      # The listing is taken first and the fetch after, so every listed object already exists when it is fetched.
+      # Watchfloor writes to the bucket every 15 minutes: an object written after the listing waits for next week.
+      - name: Bucket, list every object's metadata, then fetch only new and changed objects (gzip kept)
+        run: |
           gcloud storage objects list "gs://more-context-484804/**" \
-            --format="json(name,size,md5Hash,contentType,contentEncoding,updated)" > work/bucket/meta/objects.json
-          gcloud storage cp -r --do-not-decompress --no-user-output-enabled "gs://more-context-484804/*" work/bucket/objects/
-          python -I - <<'EOF'
-          import json, pathlib
-          meta = json.loads(pathlib.Path("work/bucket/meta/objects.json").read_text())
-          root = pathlib.Path("work/bucket/objects")
-          missing = [m for m in meta if not (root / m["name"]).is_file()]
-          print(f"bucket: {len(meta)} objects listed, {sum(int(m['size']) for m in meta)} bytes, {len(missing)} not copied")
-          if missing:
-              print("::error::some listed objects were not copied"); raise SystemExit(1)
-          EOF
+            --format="json(name,size,md5_hash,crc32c_hash,content_type,content_encoding,generation,update_time)" > work/bucket/meta/objects.json
+          python -I tools/bucket_sync.py --bucket more-context-484804 --listing work/bucket/meta/objects.json \
+            --dest work/bucket/objects
       - name: Bucket, put into the private archive
         run: python -I tools/tic_archive.py put --program watchfloor --lane bucket --src work/bucket
       - name: Bucket, restore the newest snapshot and compare (on request)
