@@ -1,4 +1,5 @@
 """Feed contract v2: pipeline/feed_v2.py and GET /feed. Offline; uses the vendored doctrine kit."""
+import json
 import sys
 import tempfile
 import unittest
@@ -9,7 +10,7 @@ from pipeline import api, feed_v2
 from pipeline.sinks import LocalSink
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "doctrine" / "kit" / "python"))
-from tic_doctrine import contract, registers  # noqa: E402
+from tic_doctrine import contract, lint, registers  # noqa: E402
 
 DAY = "2026-10-21"
 NOW = datetime(2026, 10, 22, 4, 0, tzinfo=timezone.utc)
@@ -48,8 +49,12 @@ class Revision21(unittest.TestCase):
 
     def test_header_and_every_item_state_the_fields(self):
         fc = self.feed(history=[])
-        self.assertEqual(fc["contract_rev"], "2.1")
+        self.assertEqual(fc["contract_rev"], "2.2")
         self.assertEqual(fc["dropped"], [])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.geojson"
+            path.write_text(json.dumps(fc), encoding="utf-8")
+            self.assertTrue(lint.print_report(lint.lint_files([str(path)], str(feed_v2.DOCTRINE))))
         for f in fc["features"]:
             p = f["properties"]
             self.assertNotIn(DAY, p["subject_id"])
@@ -97,6 +102,13 @@ class Revision21(unittest.TestCase):
         cat = {"zones": [], "topics": []}
         self.assertIsNone(feed_v2.day_states({"partial": True, "entities": {}}, {"lists": {}}, cat, {}))
         self.assertIsNone(feed_v2.day_states({"entities": {}}, None, cat, {}))
+
+    def test_health_follows_the_age_of_the_day(self):
+        fresh = self.feed()["health"]
+        self.assertEqual({k: v["state"] for k, v in fresh.items()}, {"gdelt-gkg": "fresh", "gdelt-events": "fresh"})
+        old = feed_v2.build(summary(), None, now=datetime(2026, 10, 25, 4, 0, tzinfo=timezone.utc))["health"]
+        self.assertEqual((old["gdelt-gkg"]["state"], old["gdelt-events"]["state"]), ("stale", "failing"))
+        self.assertIsNone(old["gdelt-events"]["last_ok"])
 
     def test_without_history_no_last_change_is_guessed(self):
         for f in self.feed()["features"]:
@@ -197,6 +209,24 @@ class Build(unittest.TestCase):
         self.assertFalse(any("calibrated" in f["properties"]["title"] for f in feed_v2.build(summary(), c, now=NOW)["features"]))
         # a score without ratio_shown keeps its own ratio
         self.assertIn("2.0x normal (z 2.6)", items["country:CD:attention"]["properties"]["title"])
+
+    def test_title_ratio_beside_a_z_is_the_one_the_z_was_tested_on(self):
+        # Israel, 6 Dec 2026: 1,652 articles against 914.8 expected (ratio 1.81, z 2.9, on the Rising list) and a
+        # 90-day median of 1,622. ratio_shown divides by the median, so the title read "1.0x normal (z 2.9)".
+        c = countries()
+        c["countries"]["BR"]["violent_score"] = {"z": 2.9, "expected": 914.8, "ratio": 1.81, "median90": 1622,
+                                                 "ratio90": 1.02, "ratio_shown": 1.02, "floored": False,
+                                                 "z_method": "robust-1"}
+        title = by_id(feed_v2.build(summary(), c, now=NOW))["country:BR:violence"]["properties"]["title"]
+        self.assertIn("1.8x its last 28 days (z 2.9), 1.0x its 90-day median, on the Rising list", title)
+        self.assertNotIn("normal", title)
+        # the median below the expected count: one baseline for both, and the wording stays
+        c["countries"]["BR"]["violent_score"].update(median90=600, ratio_shown=1.81)
+        title = by_id(feed_v2.build(summary(), c, now=NOW))["country:BR:violence"]["properties"]["title"]
+        self.assertIn("1.8x normal (z 2.9)", title)
+        # nothing expected over the last 28 days: only the median ratio can be given, and it is named
+        self.assertEqual(feed_v2._times({"z": 6.0, "expected": 0.0, "ratio": None, "median90": 4, "ratio_shown": 2.5,
+                                         "floored": False}, 10), "2.5x its 90-day median (z 6.0)")
 
     def test_missing_country_data_is_partial_not_quiet(self):
         fc = feed_v2.build(summary(), None, now=NOW)

@@ -143,8 +143,13 @@ class WeeklyBackupWorkflowTest(unittest.TestCase):
         wf = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "weekly-backup.yml").read_text(
             encoding="utf-8")
         listing = wf.index('gcloud storage objects list "gs://more-context-484804/**"')
-        copy = wf.index('gcloud storage cp -r --do-not-decompress')
+        copy = wf.index('tools/bucket_sync.py --bucket')
         self.assertLess(listing, copy)
+        # The previous snapshot is restored before the listing, so the fetch only fills in what changed
+        self.assertLess(wf.index('restore --program watchfloor --lane bucket --dest work/bucket '), listing)
+        # gcloud storage names listing fields in snake case; camelCase names come back empty
+        self.assertIn("md5_hash", wf[listing:copy])
+        self.assertNotIn("md5Hash", wf[listing:copy])
 
 
 if __name__ == "__main__":

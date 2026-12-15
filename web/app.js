@@ -1,6 +1,6 @@
 // Watchfloor web app: a static page over the public API (pipeline/api.py). No build step, no dependencies.
 // Every string from the API is inserted as text (never as HTML): headlines are third-party content.
-import { baselineNote, ratioBase, ratioText, readableHeads, tooFew } from "./score.js";
+import { baselineNote, ratioBase, ratioText, readableHeads, tooFew, zoneDay } from "./score.js";
 
 // On localhost the site reads scripts/dev_server.py's local API instead of the cloud one.
 const API = ["localhost", "127.0.0.1"].includes(location.hostname) ? `${location.origin}/api` : "https://mc-api-odg3xhcd4a-uc.a.run.app";
@@ -62,6 +62,10 @@ function setNav(name) {
 function show(...nodes) {
   app.replaceChildren(...nodes.flat(Infinity).filter((n) => n !== null && n !== undefined && n !== false));
   window.scrollTo(0, 0);
+  // Each route has its own browser title, taken from the page's heading.
+  const h1 = app.querySelector("h1");
+  const home = !location.hash.replace(/^#\/?/, "").split("?")[0];
+  document.title = h1 && !home ? `${h1.textContent} · Watchfloor` : "Watchfloor";
 }
 
 // Plain words on the page; the analyst term stays in hover text or behind a link to the hub's glossary.
@@ -73,6 +77,9 @@ const Z_HELP = "z (z-score): how far the count is from what the last 28 days pre
 const zTerm = () => h("a", { href: `${GLOSSARY}#z-score`, title: Z_HELP, target: "_blank", rel: "noopener noreferrer" }, "z");
 // How far an item is checked, in plain words: shown beside it, with the method's own wording as hover text.
 const reliability = (text, title, cls = "") => h("span", { class: `chip ${cls}`.trim(), title }, text);
+
+// The skip link moves focus without touching the hash, which the router reads as a page address.
+document.querySelector("a.skip")?.addEventListener("click", (ev) => { ev.preventDefault(); app.focus(); });
 
 function fail(e) {
   show(h("h1", null, "Something went wrong"), h("p", { class: "err" }, e.message || String(e)),
@@ -203,9 +210,13 @@ const MEASURES = {
     term: "Attention: articles whose GDELT events are located in the country" },
 };
 const MEASURE_ORDER = ["violent", "urls"];
-// The examples are two of the country's articles for the day (lead-paragraph events first), one set for every row
-// of the country: not chosen for violence or checked for the place, so they are not evidence for the row.
-const EXAMPLES_NOTE = "Examples are two of the day's articles GDELT placed in the country, the same for its attention and violence rows: they are not chosen for violence or checked, so they do not show why a row is listed.";
+// Attention rows show two of the country's articles for the day, any topic (lead-paragraph events first). Violence
+// rows show articles of the day's violent events placed in the country, the events the map shows (lead-paragraph
+// events first), when the API sends them (`violent_samples`). Neither set is checked for the place or the topic,
+// so they are not evidence for the row.
+const EXAMPLES_NOTE = "Attention rows show two of the day's articles GDELT placed in the country, any topic. Violence rows show articles of the day's violent events GDELT placed there, the same events as on the map. GDELT's coding and placing are automated and not checked, so an example may be about another place or not be violence.";
+const EXAMPLES_NOTE_OLD = "Examples are two of the day's articles GDELT placed in the country, the same for its attention and violence rows: they are not chosen for violence or checked, so they do not show why a row is listed.";
+const violentExamples = (data, metric) => metric === "violent" && !!data.violent_samples;
 
 function zoneLinks(c, ents, day) {
   const ids = c.zones || [];
@@ -240,7 +251,7 @@ function countryRows(ccs, data, metric, kind, ents) {
   return ccs.map((cc) => {
     const c = data.countries[cc] || {};
     const s = c[`${metric}_score`] || {};
-    const heads = readableHeads(data.samples[cc]);
+    const heads = readableHeads(violentExamples(data, metric) ? data.violent_samples[cc] : data.samples[cc]);
     return h("tr", null,
       h("td", null, h("strong", null, c.name || cc), h("div", { class: "meta" }, zoneLinks(c, ents, data.day))),
       h("td", { class: "num" }, (c[metric] ?? 0).toLocaleString(), originsNote((c.origins || {})[metric], c[metric])),
@@ -261,7 +272,9 @@ function countryTable(title, sub, ccs, data, metric, kind, ents) {
           kind === "rising"
             ? h("th", { title: `Ratio to the count the last 28 days predict. ${Z_HELP}` }, "Vs normal")
             : h("th", { title: "Ratio to the median of the last 90 days" }, "Vs 90 days"),
-          h("th", { class: "hide-sm", title: EXAMPLES_NOTE }, "Examples, any topic"))),
+          violentExamples(data, metric)
+            ? h("th", { class: "hide-sm", title: EXAMPLES_NOTE }, "Examples, violent events")
+            : h("th", { class: "hide-sm", title: data.violent_samples ? EXAMPLES_NOTE : EXAMPLES_NOTE_OLD }, "Examples, any topic"))),
         h("tbody", null, countryRows(ccs, data, metric, kind, ents))))
       : h("p", { class: "muted" }, "None today."),
   ];
@@ -288,7 +301,7 @@ async function viewRising(params) {
       ", so a new crisis shows up before anyone adds a zone. Counts are articles in ", gloss("gdelt", "GDELT"), "'s event data that place an event in the country."),
     h("div", { class: "bar" }, h("label", null, "Day (", term("Coordinated Universal Time, also called Zulu or Z", "UTC"), ") ", picker), h("a", { href: `#/map?day=${data.day}` }, "See it on the map")),
     sections,
-    h("p", { class: "muted small" }, `${EXAMPLES_NOTE} Headlines are read from article links and may be shortened; links with no readable headline are left out. GDELT's automated event coding is noisy: treat a row as a pointer to check, not a finding.`),
+    h("p", { class: "muted small" }, `${data.violent_samples ? EXAMPLES_NOTE : EXAMPLES_NOTE_OLD} Headlines are read from article links and may be shortened; links with no readable headline are left out. GDELT's automated event coding is noisy: treat a row as a pointer to check, not a finding.`),
   );
 }
 
@@ -667,7 +680,7 @@ async function viewZone(id, params) {
   const ent = [...ents.zones, ...ents.topics].find((e) => e.id === id);
   if (!ent) return show(h("h1", null, "Not found"), h("p", null, "No such zone or topic."));
   const days = await get("/days");
-  const day = params.get("day") || days.today;
+  const day = zoneDay(params.get("day"), days);
   const filter = params.get("filter") === "all" ? "all" : "terms";
   const [z, st, groups] = await Promise.all([get(`/zone?entity=${id}&day=${day}&filter=${filter}`), get("/status"), groupNames()]);
   const uncoded = z.stories.filter((s) => !s.coding).length;
@@ -699,6 +712,7 @@ async function viewZone(id, params) {
     h("p", { class: "small" }, h("a", { href: `#/?day=${days.days.includes(day) ? day : days.days[0] || ""}` }, "← All zones")),
     h("h1", null, ent.name),
     h("p", { class: "lede" }, ent.profile),
+    isZone ? h("p", { class: "muted small" }, ATTENTION_LIMIT) : null,
     h("div", { class: "bar" },
       h("label", null, "Day (", term("Coordinated Universal Time, also called Zulu or Z", "UTC"), ") ", h("select", { onchange: (ev) => go(ev.target.value, filter) },
         dayOpts.map((d) => h("option", { value: d, selected: d === day }, d === days.today ? `${dayLabel(d)} (so far)` : dayLabel(d))))),
@@ -778,6 +792,9 @@ async function viewStatus() {
 }
 
 // ---------- Static pages ----------
+// Shown on each zone page and in About: what the attention figure can and cannot show.
+const ATTENTION_LIMIT = "Attention measures whether the amount of coverage is unusual for this zone, not whether something happened. A zone at war is in the news every day, so even a deadly strike is one story among thousands and seldom moves its count out of the usual range.";
+
 function viewAbout() {
   setNav("about");
   const li = (...t) => h("li", null, ...t);
@@ -812,7 +829,12 @@ function viewAbout() {
       li("Watchfloor sees headlines, languages, outlets and ", gloss("source-group", "source groups"), ", not full article text."),
       li("AI labels (codings) are machine-generated and can be wrong; counts come from automated matching."),
       li("Coverage reflects what outlets publish, not what happens. A spike in reporting is not a measured change on the ground."),
+      li(ATTENTION_LIMIT),
       li("Attention counts follow GDELT's coverage, which leaves out several major outlets. Watchfloor's own feeds and searches fill part of that gap on the zone pages, but are not counted.")),
+    h("h2", null, "Watchfloor and Context"),
+    h("p", null, "Both read GDELT's world news for the same zones and topics, but measure different things. Watchfloor works story by story: every 15 minutes it builds stories from GDELT and from outlets GDELT does not carry, and it is writing warning indicators that count only when two independent sources report them. ",
+      h("a", { href: "https://context.theintelligence.company" }, "Context"),
+      ", The Intelligence Company's other news program, measures the coverage itself: twice a day it counts how much the press writes about each zone, in what tone, and how outlet groups and languages frame it, and compares each 12-hour shift with the same shift on the zone's past 14 days. Use Watchfloor to follow what is being reported and whether something has changed; use Context to see how a zone is being covered and whether that coverage has shifted."),
     h("p", null, h("a", { href: "#/sources" }, "Sources and their terms"), " · ", h("a", { href: "#/terms" }, "Terms of use"), " · ",
       h("a", { href: GLOSSARY, target: "_blank", rel: "noopener noreferrer" }, "Plain-language glossary")),
   ));

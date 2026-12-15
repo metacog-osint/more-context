@@ -10,6 +10,12 @@ export const FLOOR = 3; // pipeline/zstats.RATIO_FLOOR
 export const MIN_JUDGED = 5; // pipeline/measures.ALARM_MIN_STORIES: no alarm, and here no z, on fewer
 
 const known = (x) => x !== null && x !== undefined;
+
+// The day a zone page opens on: the day in its link, else the newest built day. Today ("so far") has no stories
+// file yet, so the API works it out from the raw cycle files, which is slow: it stays a choice in the day list.
+export function zoneDay(asked, days) {
+  return asked || (days.days && days.days[0]) || days.today;
+}
 const num = (x) => (typeof x === "number" ? x.toLocaleString("en-US") : String(x));
 
 // What ratio_shown divides by: "floor" (3 a day), "median" (the 90-day median) or "expected" (the z's own baseline).

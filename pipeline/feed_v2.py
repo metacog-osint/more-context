@@ -9,7 +9,9 @@ Since the z calibration (picked 16 Nov 2026; docs/method/2026-11-16-z-calibratio
 - every z is calibrated (scores carry `z_method`; stored days 29 Jul-15 Nov were re-scored on 17 Nov 2026 by
   scripts/rescore_z.py), so titles say plain "z" (they said "calibrated z" from 16 to 17 Nov 2026, feed 1.1);
 - titles give count / max(expected, 90-day median, 3), and when the floor of 3 binds they give the count instead
-  ("15 articles, usually 3 or fewer"), so a near-zero baseline no longer reads "79.3x normal";
+  ("15 articles, usually 3 or fewer"), so a near-zero baseline no longer reads "79.3x normal"; when the 90-day
+  median is the larger base, the title names both ("1.8x its last 28 days (z 2.9), 1.0x its 90-day median"), so
+  the ratio printed beside a z is the one the z and the Rising rule were tested on (web/score.js ratioBase);
 - a zone country on a country list is a neutral observation under the zone's warning problem, not support for its
   H1: the country count has no headline filter (44% of its articles name the zone, 12 Aug-15 Nov). Counting only
   zone-named articles waits for the charters;
@@ -34,7 +36,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "doctrine" / "kit" / "python"))
-from tic_doctrine import CONTRACT, CONTRACT_REV, contract, registers, vocab  # noqa: E402
+from tic_doctrine import __version__ as KIT, CONTRACT, CONTRACT_REV, CONTRACT_REV_LATEST, contract, registers, vocab  # noqa: E402
 from pipeline.zone_scope import scope_id  # noqa: E402
 
 SITE = "https://watchfloor.theintelligence.company"
@@ -82,12 +84,19 @@ def _wp(eid: str) -> str:
 
 def _times(x: dict | None, count: int | None = None) -> str:
     """'2.9x normal (z 3.4)' from a score; 'at 15, usually 3 or fewer (z 2.7)' when the ratio's floor binds; 'no score
-    yet' before 14 days of history."""
+    yet' before 14 days of history. `ratio_shown` divides by the 90-day median when that is above the count the last
+    28 days predict, which the z and the Rising rule are tested against: then both are named, '1.8x its last 28 days
+    (z 2.9), 1.0x its 90-day median', never '1.0x normal (z 2.9)' (the same split as web/score.js ratioBase)."""
     if not x or x.get("z") is None:
         return "no score yet"
     if x.get("floored") and count is not None:
         return f"at {count}, usually 3 or fewer (z {x['z']:.1f})"
     r = x.get("ratio_shown", x.get("ratio"))
+    own, med, exp = x.get("ratio"), x.get("median90"), x.get("expected")
+    if r is not None and not x.get("floored") and med is not None and exp is not None and med > exp:
+        if own is None:  # nothing was expected, so there is no 28-day ratio to give
+            return f"{r:.1f}x its 90-day median (z {x['z']:.1f})"
+        return f"{own:.1f}x its last 28 days (z {x['z']:.1f}), {r:.1f}x its 90-day median"
     ratio = f"{r:.1f}x normal" if r is not None else "normal not known"
     return f"{ratio} (z {x['z']:.1f})"
 
@@ -202,6 +211,18 @@ def last_change(subject: str, tier: str, day: str, states: list[tuple[str, dict]
             return ("raised" if newer == "anomaly" else "lowered"), f"{newer_day}T00:00:00Z"
         newer_day = older_day
     return "none", None
+
+
+def _health(day: str, published: str, now: datetime, no_countries: bool) -> dict:
+    """The header's health member (contract revision 2.2): one entry per source lane, judged by the built day's age.
+    A day is built early the next UTC day, so one day old is fresh. Without country counts the Events lane is failing."""
+    age = (now.astimezone(timezone.utc).date() - date.fromisoformat(day)).days
+    state = "fresh" if age <= 1 else "late" if age == 2 else "stale"
+    lane = {"state": state, "checked_at": published, "last_ok": published, "data_as_of": f"{day}T00:00:00Z"}
+    events = dict(lane)
+    if no_countries:
+        events.update(state="failing", last_ok=None, data_as_of=None, detail="No country counts for this day.")
+    return {GKG["id"]: lane, EVENTS["id"]: events}
 
 
 def build(summary: dict, countries: dict | None, *, catalog: dict | None = None, fips: dict | None = None,
@@ -375,7 +396,8 @@ def build(summary: dict, countries: dict | None, *, catalog: dict | None = None,
             dropped.append({"id": f["properties"].get("id"), "errors": errs})
         else:
             kept.append(f)
-    return {"type": "FeatureCollection", "contract": CONTRACT, "contract_rev": CONTRACT_REV, "program": "watchfloor",
+    return {"type": "FeatureCollection", "contract": CONTRACT, "contract_rev": CONTRACT_REV_LATEST, "program": "watchfloor",
+            "kit": KIT, "health": _health(day, published, now, no_countries),
             "day": day,
             "generated_at": _utc(now),
             "licence": f"Watchfloor terms of use ({SITE}/#/terms); news data from The GDELT Project under its terms",

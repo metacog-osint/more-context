@@ -96,6 +96,29 @@ class VertexTests(unittest.TestCase):
         self.assertEqual(results[0][1][0]["entity"], "13_Sudan")
         self.assertIn("locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent", calls[0])
 
+    def test_coder_counts_spend_when_the_answer_cannot_be_read(self):
+        # Billed tokens with an answer shaped unlike any documented: reading it raised before the spend was added,
+        # so the ledger was settled at $0 for a request that cost $0.25.
+        stories = [{"story_id": "s0", "entity": "13_Sudan", "title": "RSF drone strike"}]
+        plan = vertex.plan_coding(stories, load_catalog(), per_request=1)
+        bad = {"candidates": [{"finishReason": "STOP", "content": {"parts": "not a list of parts"}}],
+               "usageMetadata": {"promptTokenCount": 1_000_000, "candidatesTokenCount": None}}
+        coder = vertex.Coder(spend_cap_usd=0.5, transport=lambda url, body, token: bad, token_fn=lambda: "tok",
+                             prices={"gemini-3.1-flash-lite": {"input": 0.25, "output": 1.5, "batch_input": 0, "batch_output": 0}})
+        results = list(coder.run(plan, pause_s=0))
+        self.assertAlmostEqual(coder.spent, 0.25)
+        self.assertEqual((coder.usage["requests"], coder.usage["in"], coder.usage["out"]), (1, 1_000_000, 0))
+        self.assertEqual(results[0][1], [])
+        self.assertIn("unreadable response", results[0][2][0])
+
+    def test_usage_counts_are_numbers_whatever_the_response_holds(self):
+        zero = {"in": 0, "out": 0, "thinking": 0}
+        for resp in (None, [], {}, {"usageMetadata": None}, {"usageMetadata": "x"},
+                     {"usageMetadata": {"promptTokenCount": None, "candidatesTokenCount": "7", "thoughtsTokenCount": -3}}):
+            self.assertEqual(vertex.usage_counts(resp), zero)
+        self.assertEqual(vertex.usage_counts({"usageMetadata": {"promptTokenCount": 12, "thoughtsTokenCount": 5}}),
+                         {"in": 12, "out": 0, "thinking": 5})
+
 
 if __name__ == "__main__":
     unittest.main()

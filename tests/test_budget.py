@@ -193,9 +193,11 @@ class ApiTests(unittest.TestCase):
         write_day(self.sink, self.day)
         self.led = ledger(self.sink)
         FakeCoder.calls = 0
+        api._CACHE.clear()  # /zone keeps what it showed; every test here starts from its own files
 
     def tearDown(self):
         self.tmp.cleanup()
+        api._CACHE.clear()
 
     def call(self, method, path, params=None, body=None, ai_on=True):
         def code(sink, eid, day, source, ledger, story_ids=None):
@@ -225,6 +227,102 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(len(out["stories"]), 25)  # feed stories never mix into the GDELT list
         self.assertEqual([(f["story_id"], f["outlet_names"], f["sample_urls"]) for f in out["feeds"]],
                          [("f1", ["AP News", "BBC"], ["https://news.google.com/x"])])
+
+    def test_zone_reads_a_built_day_once_and_keeps_it(self):
+        reads = []
+        real = self.sink.read_lines
+        self.sink.read_lines = lambda key: (reads.append(key), real(key))[1]
+        ask = {"entity": "13_Sudan", "day": "2026-11-19", "filter": "all"}
+        first = self.call("GET", "/zone", ask)[1]
+        self.assertEqual(reads.count("stories/2026/11/19/stories.jsonl"), 1)  # it was read twice, once per list
+        again = self.call("GET", "/zone", ask)[1]
+        self.assertEqual(reads.count("stories/2026/11/19/stories.jsonl"), 1)  # and again on every request
+        self.assertEqual(first, again)
+
+    def test_zone_reads_an_unbuilt_day_once_for_every_zone(self):
+        self.sink.write_lines("cycles/2026/11/20/100500.jsonl", [
+            {"kind": "gdelt", "url": "https://a.com/1", "title": "RSF drones hit power station in Kassala",
+             "published": "2026-11-20T10:00:00Z", "labels": ["13_Sudan"], "domain": "a.com", "lang": "eng"},
+            {"kind": "gdelt", "url": "https://a.com/2", "title": "Missile strike on Kharkiv",
+             "published": "2026-11-20T11:00:00Z", "labels": ["01_Ukraine_Conflict"], "domain": "a.com", "lang": "eng"}])
+        reads = []
+        real = self.sink.read_lines
+        self.sink.read_lines = lambda key: (reads.append(key), real(key))[1]
+        out = self.call("GET", "/zone", {"entity": "13_Sudan", "filter": "all"})[1]  # today: no stories file yet
+        self.assertEqual((out["day"], [s["title"] for s in out["stories"]]),
+                         ("2026-11-20", ["RSF drones hit power station in Kassala"]))
+        self.assertEqual(len(reads), 1)  # the cycle file was read twice for one request
+        out = self.call("GET", "/zone", {"entity": "01_Ukraine_Conflict", "filter": "all"})[1]
+        self.assertEqual([s["title"] for s in out["stories"]], ["Missile strike on Kharkiv"])
+        self.assertEqual(len(reads), 1)  # another zone, the same kept rows
+        # the kept rows expire, and only one day is ever kept
+        ondemand._ROWS["at"] -= ondemand.ROWS_TTL + 1
+        ondemand.unbuilt_rows(self.sink, date(2026, 11, 20))
+        self.assertEqual(len(reads), 2)
+        ondemand.unbuilt_rows(self.sink, date(2026, 11, 21))
+        self.assertEqual(ondemand._ROWS["day"], date(2026, 11, 21))
+
+    def test_cache_is_capped_and_drops_the_least_recently_used(self):
+        for i in range(api.CACHE_MAX + 10):
+            api._cached(f"k{i}", 60, lambda i=i: i)
+            api._cached("k0", 60, lambda: "recomputed")  # in use throughout: never the one dropped
+        self.assertEqual(len(api._CACHE), api.CACHE_MAX)
+        self.assertEqual(api._cached("k0", 60, lambda: "recomputed"), 0)
+        self.assertNotIn("k1", api._CACHE)
+        self.assertIn(f"k{api.CACHE_MAX + 9}", api._CACHE)
+
+    def test_large_kinds_weigh_more_in_the_cache(self):
+        for i in range(60):
+            api._cached(f"countries:2026-01-{i:02d}", 60, lambda: {"a": 1})
+        self.assertEqual(len(api._CACHE), api.CACHE_MAX // api.CACHE_WEIGHT["countries"])
+        api._cached("tiers:x", 60, lambda: 1)
+        self.assertIn("tiers:x", api._CACHE)
+
+    def test_a_slow_miss_does_not_hold_up_another_key(self):
+        import threading
+        started, release, got = threading.Event(), threading.Event(), []
+
+        def slow():
+            started.set()
+            release.wait(5)
+            return "slow"
+        t = threading.Thread(target=lambda: got.append(api._cached("slow-key", 60, slow)))
+        t.start()
+        self.assertTrue(started.wait(5))
+        self.assertEqual(api._cached("other-key", 60, lambda: "quick"), "quick")  # returned while slow-key is held
+        self.assertEqual(got, [])
+        release.set()
+        t.join()
+        self.assertEqual(got, ["slow"])
+
+    def test_a_second_coding_request_is_turned_away_not_queued_for_ever(self):
+        api.CODE_WAIT_S, kept = 0.01, api.CODE_WAIT_S
+        api._CODE_LOCK.acquire()
+        try:
+            st, out = self.call("POST", "/code", body={"entity": "13_Sudan", "day": "2026-11-19", "filter": "all"})
+        finally:
+            api._CODE_LOCK.release()
+            api.CODE_WAIT_S = kept
+        self.assertEqual((st, FakeCoder.calls), (429, 0))
+        self.assertIn("another coding request", out["error"])
+        st, out = self.call("POST", "/code", body={"entity": "13_Sudan", "day": "2026-11-19", "filter": "all"})
+        self.assertEqual((st, out["coded"]), (200, 25))  # the lock was given back
+
+    def test_a_miss_is_computed_once_when_requests_arrive_together(self):
+        import threading
+        import time as clock
+        calls, out = [], []
+
+        def slow():
+            calls.append(1)
+            clock.sleep(0.05)
+            return "value"
+        threads = [threading.Thread(target=lambda: out.append(api._cached("together", 60, slow))) for _ in range(8)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual((len(calls), out), (1, ["value"] * 8))
 
     def test_headline_filter_and_code_match(self):
         rows = self.sink.read_lines("stories/2026/11/19/stories.jsonl")

@@ -59,6 +59,14 @@ def one(fn: str, *args):
 
 
 @unittest.skipIf(not NODE and not os.environ.get("CI"), "Node is not installed here (CI has it)")
+class ZoneDay(unittest.TestCase):
+    def test_a_zone_page_opens_on_the_newest_built_day(self):
+        days = {"days": ["2026-12-08", "2026-12-07"], "today": "2026-12-09"}
+        self.assertEqual(run([["zoneDay", [None, days]], ["zoneDay", ["2026-12-09", days]],
+                              ["zoneDay", ["2026-12-07", days]], ["zoneDay", [None, {"days": [], "today": "2026-12-09"}]]]),
+                         ["2026-12-08", "2026-12-09", "2026-12-07", "2026-12-09"])
+
+
 class RatioAndZ(unittest.TestCase):
     def test_low_count_topic_is_too_few_to_judge(self):
         for s, count in ((GNSS_22, 1), (GNSS_25, 4), (GNSS_22, 0)):
@@ -160,7 +168,8 @@ class PageUsesTheRules(unittest.TestCase):
         app = (WEB / "app.js").read_text(encoding="utf-8")
         self.assertIn('from "./score.js"', app)
         rows = app[app.index("function countryRows"):app.index("function countryTable")]
-        self.assertIn("readableHeads(data.samples[cc])", rows)
+        # Both example sets (any topic, and violent events for violence rows) go through readableHeads.
+        self.assertIn("readableHeads(violentExamples(data, metric) ? data.violent_samples[cc] : data.samples[cc])", rows)
         self.assertNotIn("hostname", rows)
         self.assertNotIn("Sample headlines", app)
 
