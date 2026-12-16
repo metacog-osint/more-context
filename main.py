@@ -52,6 +52,10 @@ def api(request):
     headers = {"Content-Type": "application/json", **api_handler.CORS}
     if request.method == "OPTIONS":
         return "", 204, headers
+    if request.method == "GET" and request.path.strip("/").split("/")[0] == "feeds":
+        status, text, ctype = api_handler.feeds_file(request.path, _get_sink())
+        return text, status, {**api_handler.CORS, "Content-Type": ctype,
+                              "Cache-Control": "public, max-age=900" if status == 200 else "no-store"}
     body = request.get_json(silent=True) if request.method == "POST" else None
     status, out = api_handler.handle(request.method, request.path, dict(request.args), body, _get_sink(),
                                      read_state=_get_store().read)

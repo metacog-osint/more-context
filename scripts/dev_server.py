@@ -39,9 +39,20 @@ def handler(sink):
             self.end_headers()
             self.wfile.write(data)
 
+        def _feeds(self):
+            status, text, ctype = api.feeds_file(urlparse(self.path).path, sink)  # as the Hosting rewrite does
+            data = text.encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
         def do_GET(self):
             if self.path.startswith("/api/"):
                 return self._api("GET")
+            if urlparse(self.path).path.strip("/").split("/")[0] == "feeds":
+                return self._feeds()
             return super().do_GET()
 
         def do_POST(self):
