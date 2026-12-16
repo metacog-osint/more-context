@@ -21,6 +21,9 @@
     GET  /suite?entity=<id>              what the suite's other programs report now for a zone or topic (Cordon,
                                          Noisefloor, Elements, Vigil, Verdict), linked to them, never counted here
                                          (pipeline/suite.py; doctrine kit tips)
+    GET  /feeds/<path>                   Atom and JSON Feed files of the newest /feed, by kind, zone, topic and
+                                         country, and the page listing them (pipeline/site_feeds.py; not JSON, so
+                                         served by feeds_file, not handle)
 
 Anyone may call it (26 Oct 2026). Spending is bounded by the ledger (pipeline/budget.py): $5 a month,
 on-view work at most $0.50 a day and never the last $1 (kept for alarms). A request codes at most 25 stories
@@ -28,6 +31,7 @@ that Watchfloor already stored; callers cannot send their own text to the model.
 """
 from __future__ import annotations
 
+import json
 import threading
 import time
 from collections import OrderedDict
@@ -55,9 +59,10 @@ CACHE_MAX = 256  # units. Callers choose the keys (day, zone, country), so the c
 #                  entries past this. Most entries are one unit (a few KB to about 0.3 MB); the large kinds weigh
 #                  more (CACHE_WEIGHT), so the whole stays near 100 MB of the instance's 512 whatever is asked for.
 #                  One /feed alone uses about 38 small entries (35 days of tiers), which a smaller cap would churn.
-CACHE_WEIGHT = {"countries": 8, "relations_series": 8, "violent": 2}  # by the key's first part
+CACHE_WEIGHT = {"countries": 8, "relations_series": 8, "violent": 2, "feeds": 8}  # by the key's first part
 CODE_WAIT_S = 60  # how long a coding request waits for the one before it, well inside the 120 s request limit
-ZONE_TTL_OPEN, ZONE_TTL_BUILT = 600, 3600  # /zone: today and yesterday still change; an older day is built
+ZONE_TTL_OPEN, ZONE_TTL_BUILT = 600, 3600
+FEEDS_TTL = 900  # /feeds/: rebuilt at most every 15 minutes, from the newest built day  # /zone: today and yesterday still change; an older day is built
 _CACHE: OrderedDict[str, tuple[float, object]] = OrderedDict()
 _CACHE_LOCK = threading.Lock()  # guards _CACHE itself
 _FILL_LOCKS: dict[str, threading.Lock] = {}  # one per key: requests for the same miss share one read, and a slow
@@ -474,3 +479,26 @@ def handle(method: str, path: str, params: dict, body: dict | None, sink, *, ai_
         return 404, {"error": "not found"}
     except BadRequest as e:
         return 400, {"error": str(e)}
+
+
+def feeds_file(path: str, sink, *, catalog: dict | None = None, today: date | None = None) -> tuple[int, str, str]:
+    """(HTTP status, body, content type) for GET /feeds/<path>: one of the files site_feeds.build makes from the
+    newest /feed, kept for FEEDS_TTL. Only names that build made are served."""
+    rel = path.strip("/")
+    if rel != "feeds" and not rel.startswith("feeds/"):
+        return 404, json.dumps({"error": "not found"}), "application/json"
+    rel = rel[len("feeds"):].strip("/")
+    catalog = catalog or load_catalog()
+
+    def load():
+        from . import site_feeds  # imported here so a doctrine-kit problem can only affect this route
+        st, feed = handle("GET", "/feed", {}, None, sink, ai_on=False, catalog=catalog, today=today)
+        return site_feeds.build(feed, catalog) if st == 200 else None
+
+    files = _cached("feeds", FEEDS_TTL, load)
+    if files is None:
+        return 503, json.dumps({"error": "no day built yet"}), "application/json"
+    hit = files.get(rel)
+    if hit is None:
+        return 404, json.dumps({"error": "no such feed; see /feeds/"}), "application/json"
+    return 200, hit[0], hit[1]
