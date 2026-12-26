@@ -36,7 +36,7 @@ class _Preview(HTMLParser):
             elif tag == "br":
                 self._buf.append("\n")
             return
-        if tag == "div" and "tgme_widget_message_text" in cls:
+        if tag == "div" and "js-message_text" in cls.split():  # not the quoted post in a reply (js-message_reply_text)
             self._text_depth, self._buf = 1, []
         elif tag == "time" and a.get("datetime") and self._cur["time"] is None:
             self._cur["time"] = a["datetime"]

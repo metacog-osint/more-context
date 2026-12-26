@@ -30,6 +30,22 @@ class TelegramTests(unittest.TestCase):
         self.assertEqual(first["published"].isoformat(), "2026-10-27T06:12:00+00:00")
         self.assertEqual(items[1]["title"], "Повітряна тривога в Києві")  # leading blank lines skipped
 
+    def test_reply_uses_own_text_not_quoted_post(self):
+        page = (
+            '<div class="tgme_widget_message js-widget_message" data-post="chan/7">'
+            '<a class="tgme_widget_message_reply" href="https://t.me/chan/3">'
+            '<div class="tgme_widget_message_text js-message_reply_text">Quoted earlier post</div></a>'
+            '<div class="tgme_widget_message_text js-message_text" dir="auto">The reply itself</div>'
+            '<div class="tgme_widget_message_footer"><time datetime="2026-10-27T09:00:00+00:00">09:00</time></div></div>'
+            '<div class="tgme_widget_message js-widget_message" data-post="chan/8">'
+            '<a class="tgme_widget_message_reply" href="https://t.me/chan/3">'
+            '<div class="tgme_widget_message_text js-message_reply_text">Quoted only</div></a>'
+            '<div class="tgme_widget_message_footer"><time datetime="2026-10-27T09:05:00+00:00">09:05</time></div></div>'
+        )
+        items = telegram.parse_preview(page.encode("utf-8"))
+        self.assertEqual([i["title"] for i in items], ["The reply itself"])
+        self.assertEqual(items[0]["url"], "https://t.me/chan/7")
+
     def test_photo_only_posts_skipped_and_empty_page(self):
         self.assertEqual(telegram.parse_preview(b"<html></html>"), [])
 
