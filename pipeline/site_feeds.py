@@ -70,7 +70,7 @@ def page(index: dict) -> str:
     """The /feeds/ page: every feed, Atom linked by its title, JSON Feed beside it."""
     return ("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-            "<meta name=\"robots\" content=\"noindex, nofollow\">"
+            f"<link rel=\"canonical\" href=\"{SITE}/feeds/\">"
             f"<title>{TITLE} feeds</title><link rel=\"stylesheet\" href=\"/style.css\">\n"
             + kit_feeds.alternate_links(index, SITE) + "\n</head><body><main class=\"wrap\">\n"
             f"<h1>{TITLE} feeds</h1>\n<p>Subscribe in any feed reader. Each feed carries a new entry when an item "

@@ -1,2 +1,4 @@
 User-agent: *
 Allow: /
+
+Sitemap: https://watchfloor.theintelligence.company/sitemap.xml
