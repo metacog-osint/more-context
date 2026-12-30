@@ -1,6 +1,6 @@
 // Watchfloor web app: a static page over the public API (pipeline/api.py). No build step, no dependencies.
 // Every string from the API is inserted as text (never as HTML): headlines are third-party content.
-import { baselineNote, ratioBase, ratioText, readableHeads, tooFew, zoneDay } from "./score.js";
+import { baselineNote, eventsNote, linksNote, ratioBase, ratioText, readableHeads, tooFew, zoneDay } from "./score.js";
 
 // On localhost the site reads scripts/dev_server.py's local API instead of the cloud one.
 const API = ["localhost", "127.0.0.1"].includes(location.hostname) ? `${location.origin}/api` : "https://mc-api-odg3xhcd4a-uc.a.run.app";
@@ -94,6 +94,8 @@ function fail(e) {
 
 function attentionBadge(att, partial, count) {
   if (partial) return h("span", { class: "badge cool", title: "Data was collected (ingested) for only part of this UTC day, so it is not compared with full days" }, "partial day");
+  // A day built before zeros were scored: the count is 0 and there is no score to show.
+  if (!att && count === 0) return h("span", { class: "badge cool", title: "The day is complete and no story's headline named it" }, "no stories");
   if (!att) return h("span", { class: "badge cool", title: "Baseline building: needs 14 complete days of history" }, "too new to judge");
   if (tooFew(att, count)) return h("span", { class: "badge cool", title: baselineNote(att, count, "stories") }, "too few to judge");
   const cls = att.z >= 2 ? "hot" : att.z >= 1 ? "warm" : "cool";
@@ -203,10 +205,11 @@ async function viewHome(params) {
 }
 
 // ---------- Rising (every country against its own normal) ----------
+// `least`: the fewest articles a country needs that day to be listed (pipeline/countries.MIN_ARTICLES).
 const MEASURES = {
-  violent: { label: "Violence", noun: "articles reporting violence located there", short: "violence", unit: "articles reporting violence",
+  violent: { label: "Violence", noun: "articles reporting violence located there", short: "violence", unit: "articles reporting violence", least: 15,
     term: "Violence: articles whose GDELT events of assault, fighting or mass violence are located in the country" },
-  urls: { label: "Coverage", noun: "articles reporting events located there", short: "coverage", unit: "articles",
+  urls: { label: "Coverage", noun: "articles reporting events located there", short: "coverage", unit: "articles", least: 40,
     term: "Attention: articles whose GDELT events are located in the country" },
 };
 const MEASURE_ORDER = ["violent", "urls"];
@@ -236,15 +239,10 @@ function scoreBadge(s, kind, count) {
   return h("span", { class: `badge ${cls}`, title: baselineNote(s, count, "articles") }, `${ratioText(s, count)} (z ${s.z})`);
 }
 
-// Independent origins (18 Nov 2026): distinct texts behind the articles, wire copies counted once. Shown only;
-// the score stays on articles. Flagged when one story is at least 15% of the count.
+// Articles left once links with the same words are merged. Shown only; the score stays on articles.
 function originsNote(o, articles) {
-  if (!o || o.origins === undefined) return null;
-  const one = articles && o.largest >= 5 && o.largest >= 0.15 * articles;
-  return h("div", {
-    class: one ? "meta warn" : "meta",
-    title: `${o.origins.toLocaleString()} independent origins: articles with the same text (wire copies) count once. Largest story: ${o.largest} articles.`,
-  }, one ? `one story is ${o.largest} of them` : `${o.origins.toLocaleString()} separate texts`);
+  const n = linksNote(o, articles);
+  return n && h("div", { class: n.one ? "meta warn" : "meta", title: n.title }, n.text);
 }
 
 function countryRows(ccs, data, metric, kind, ents) {
@@ -292,8 +290,8 @@ async function viewRising(params) {
     const l = data.lists[m] || { rising: [], elevated: [] };
     const M = MEASURES[m];
     sections.push(countryTable(`${M.label} rising`, [`Countries where ${M.noun} jumped well above their own last 28 days (`,
-      zTerm(), " 2.5 or more, at least 1.5× expected)."], l.rising, data, m, "rising", ents));
-    sections.push(countryTable(`${M.label} elevated for weeks`, `Not a new jump, but at least twice the country's usual level (median) of the last 90 days.`, l.elevated, data, m, "elevated", ents));
+      zTerm(), ` 2.5 or more, and at least 1.5× expected). A country needs at least ${M.least} such articles that day to be listed.`], l.rising, data, m, "rising", ents));
+    sections.push(countryTable(`${M.label} at twice the 90-day median or more`, `Countries that are not on the rising list above, but whose count that day was at least twice the median of their last 90 days. The test reads only that day, so a country can appear after one high day. A country needs at least ${M.least} such articles that day to be listed.`, l.elevated, data, m, "elevated", ents));
   }
   show(
     h("h1", null, "Rising"),
@@ -301,7 +299,7 @@ async function viewRising(params) {
       ", so a new crisis shows up before anyone adds a zone. Counts are articles in ", gloss("gdelt", "GDELT"), "'s event data that place an event in the country."),
     h("div", { class: "bar" }, h("label", null, "Day (", term("Coordinated Universal Time, also called Zulu or Z", "UTC"), ") ", picker), h("a", { href: `#/map?day=${data.day}` }, "See it on the map")),
     sections,
-    h("p", { class: "muted small" }, `${data.violent_samples ? EXAMPLES_NOTE : EXAMPLES_NOTE_OLD} Headlines are read from article links and may be shortened; links with no readable headline are left out. GDELT's automated event coding is noisy: treat a row as a pointer to check, not a finding.`),
+    h("p", { class: "muted small" }, `${data.violent_samples ? EXAMPLES_NOTE : EXAMPLES_NOTE_OLD} Headlines are read from article links and may be shortened; links with no readable headline are left out. GDELT's automated event coding is noisy: treat a row as a pointer to check, not a finding. An event that GDELT dates more than two days before the file that reports it is skipped, because it is usually a reference to the past.`),
   );
 }
 
@@ -416,7 +414,7 @@ async function viewMap(params) {
           h("div", { class: "muted small" }, `${plural(ev.sources, "source")}, ${plural(ev.articles, "article")} when first seen`),
           u ? h("a", { href: u, target: "_blank", rel: "noopener noreferrer nofollow" }, "First report") : null));
       }
-      info.textContent = `${plural(v.events.length, "violent event")} shown for ${zoneSel === "all" ? "all zones" : (ents.zones.find((z) => z.id === zoneSel) || {}).name}. GDELT codes events automatically and often wrongly; check the report.`;
+      info.textContent = `${eventsNote(v, zoneSel === "all" ? "all zones" : (ents.zones.find((z) => z.id === zoneSel) || {}).name)} GDELT codes events automatically and often wrongly; check the report.`;
     } catch (e) {
       info.textContent = `Violent events unavailable: ${e.message}`;
     }
@@ -736,12 +734,12 @@ async function viewZone(id, params) {
         "Conflict share is the share with a verbal (accuse, demand, reject, threaten) or material (acts, not words) conflict event. Cooperation is GDELT's ",
         h("a", { href: `${GLOSSARY}#goldstein-scale`, title: "Goldstein scale", target: "_blank", rel: "noopener noreferrer" }, "Goldstein score"),
         ", from −10 (most hostile) to +10 (most cooperative). ", gloss("news-tone", "Tone"), " is GDELT's score of how negative or positive the article's wording is. ",
-        "A day is flagged when a count is far above its own previous four weeks (", zTerm(), " ≥ 2.5, at least 5 articles). GDELT often gets direction and partner wrong, so read each pair both ways; it carries no wire services. Display only, not a warning."),
+        "A day is flagged when a count is far above its own previous four weeks (", zTerm(), " ≥ 2.5, at least 5 articles). GDELT often gets direction and partner wrong, so read each pair both ways. ", AGENCIES, " Display only, not a warning."),
       relBox,
       h("h2", null, `How other countries' press covers ${ent.name}`),
       h("p", { class: "muted small" }, "GDELT articles whose most-mentioned country is one of this zone's, by the country of the outlet (GDELT's 2018 outlet table, with fixes). ",
         gloss("news-tone", "Tone"), " is GDELT's score of how negative or positive an article's wording is, from a word list (its dictionary score). It runs differently by language and outlet, so read each outlet country only against its own past, never one country against another. ",
-        "Rows under 8 articles a day are read by the week; GDELT carries no wire services and samples non-English press. Display only, not a warning."),
+        "Rows under 8 articles a day are read by the week. GDELT samples the non-English press. ", AGENCIES, " Display only, not a warning."),
       pressBox,
     ] : null,
     h("h2", null, "From the suite"),
@@ -792,6 +790,7 @@ async function viewStatus() {
 }
 
 // ---------- Static pages ----------
+const AGENCIES = "GDELT carries none of Reuters, AP and AFP, though it does carry some national agencies, such as Anadolu, EFE and Xinhua.";
 // Shown on each zone page and in About: what the attention figure can and cannot show.
 const ATTENTION_LIMIT = "Attention measures whether the amount of coverage is unusual for this zone, not whether something happened. A zone at war is in the news every day, so even a deadly strike is one story among thousands and seldom moves its count out of the usual range.";
 
@@ -808,7 +807,7 @@ function viewAbout() {
       li("Every 15 minutes it reads ", gloss("gdelt", "GDELT"), "'s article files (English and machine-translated), its main source."),
       li("GDELT does not carry many major outlets, among them Reuters, AP, AFP, Bloomberg, CNN, NHK and several regional ones (measured October 2026). So Watchfloor also reads publishers' own feeds, public Telegram channels and Google News searches: one for each zone and topic, and others limited to one outlet's website, for outlets GDELT misses or whose feeds turn away automated readers. The ",
         h("a", { href: "#/sources" }, "Sources"), " page lists every source and how it is read."),
-      li("Some websites are left out of GDELT's articles because they are not news or only copy it: a court-records database, press-release wires, a network of about 100 look-alike reprint sites, and radio-station copies. The list and the reasons are on the Sources page."),
+      li("Some websites are left out of GDELT's articles because they are not news or only copy it: a court-records database, press-release wires, a network of about 100 look-alike reprint sites, and radio-station copies. The list and the reasons are on the Sources page. The list applies to stories and to the story counts for zones and topics. The country and violence counts still include these websites, because they come from GDELT's separate event files."),
       li("Articles become stories: reprints and near-identical headlines are merged, so one wire story is counted once."),
       li("A headline filter, which costs nothing to run, keeps stories that name the zone. In a first test on 278 stories it raised the on-topic share from 42% (the matching rules alone) to about 82%; the test set will grow."),
       li("Measures that cost nothing to run use GDELT's stories: ", gloss("news-attention", "attention"),
@@ -868,7 +867,7 @@ async function viewSources() {
       h("tbody", null, rows))),
     leftOut.length ? h("div", { class: "prose" },
       h("h2", null, "Left out"),
-      h("p", null, "These are dropped from GDELT's articles (and the last ones from Google News results) because they are not news or only copy other outlets. Removing them changed the coverage (attention) counts by 3% or less when measured, but keeps story cards and outlet counts honest."),
+      h("p", null, "These are dropped from GDELT's articles (and the last ones from Google News results) because they are not news or only copy other outlets. Removing them changed the coverage (attention) counts by 3% or less when measured, but keeps story cards and outlet counts honest. The list applies to stories and to the story counts for zones and topics. It does not apply to the country counts, the violence counts, the events on the map or the relations between countries. Those come from GDELT's event files, where these websites are still counted."),
       h("ul", { "data-tic-fold": true }, leftOut)) : null);
 }
 

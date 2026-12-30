@@ -15,7 +15,8 @@ Zone violence keeps option B (the zone's own weekday means: zone-named counts do
 peak has entered the 28-day baseline (Ethiopia & Eritrea, October 2026).
 
 - Rising: z >= RISING_Z, at least MIN_ARTICLES that day, and at least RISING_RATIO times the 28-day expectation.
-- Elevated: not rising, but at least ELEVATED_RATIO times the 90-day median (needs 60 such days).
+- Elevated: not rising, but at least ELEVATED_RATIO times the 90-day median that day (needs 60 such days), and at
+  least MIN_ARTICLES. The rule reads the one day, so a country can be listed after a single high day.
 Output: `stories/YYYY/MM/DD/countries.json`. A day missing more than a tenth of its files is partial: counted, not
 scored. Violent events placed in a zone country go to `stories/YYYY/MM/DD/violent.jsonl` for the map.
 
@@ -26,10 +27,11 @@ about half of Israel's and a fifth of Venezuela's violent-event articles were ab
 were nearly all noise (a Viking king placed in Oslo). Scored like attention, against the zone's last 28 days.
 
 Independent origins (18 Nov 2026; docs/method/2026-11-18-origins.md): each country carries `origins`, per
-counted measure the number of distinct texts behind its articles (wire copies count once) and the size of the
-largest, beside the article counts. Display only: z, lists and alarms stay on articles. Exact text keys
-(ORIGINS_METHOD), so origins run about 3% above the backtest's 80%-overlap clustering. Absent on days with a file
-recorded before the keys existed.
+counted measure the number of articles left once links with the same words are merged (so wire copies under one slug
+count once; a link with no readable words counts by itself) and the size of the largest group, beside the article
+counts. Display only: z, lists and alarms stay on articles. Exact text keys (ORIGINS_METHOD), so origins run about
+3% above the backtest's 80%-overlap clustering, and further above it for a country with one heavily reworded story.
+Absent on days with a file recorded before the keys existed.
 
 Member spikes (`violence.members`, Iran & Red Sea since the 18 Nov 2026 answer "keep all nine, but let's find a way
 to still highlight spikes of interest"): the same zone-named count per scope country (`members`), each scored the
@@ -47,6 +49,7 @@ from pathlib import Path
 from statistics import median
 
 from . import measures, origins, zstats
+from .daily import EVENING_FROM, MORNING_TO
 from .events import METRICS, ROW_PREFIX, canon
 from .press import ROW_PREFIX as PRESS_PREFIX
 from .relevance import TermMatcher
@@ -158,12 +161,14 @@ def score_zone(zid: str, zv: dict, hist: dict, complete: list[date], day: date) 
 
 def _keys_for(sink, day: date) -> list[str]:
     """Where `day`'s Events records can be: `events/` files (before 30 Oct 2026, and backfills) and cycle files."""
-    nxt = day + timedelta(days=1)
+    prev, nxt = day - timedelta(days=1), day + timedelta(days=1)
     keys = []
     for prefix in ("events", "cycles"):
         keys += sink.list(f"{prefix}/{day:%Y/%m/%d}/")
         # A day's last files can be fetched by the next day's first runs (cloud files are named by run time).
-        keys += [k for k in sink.list(f"{prefix}/{nxt:%Y/%m/%d}/") if _clock(k) < "040000"]
+        keys += [k for k in sink.list(f"{prefix}/{nxt:%Y/%m/%d}/") if _clock(k) < MORNING_TO]
+        # Its first files (stamp 00:00) are posted at about 23:48 and fetched by the last runs of the evening before.
+        keys += [k for k in sink.list(f"{prefix}/{prev:%Y/%m/%d}/") if _clock(k) >= EVENING_FROM]
     return keys
 
 

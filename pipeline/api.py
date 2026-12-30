@@ -11,7 +11,9 @@
     GET  /countries?day=<date>           every country's attention and violence against its own normal, with the
                                          Rising and Elevated lists and sample headlines (GDELT Events)
     GET  /violent?day=<date>&zone=<id>|cc=<FIPS>
-                                         violent events placed in a zone's countries (or one country), for the map
+                                         violent events placed in a zone's countries (or one country), for the map:
+                                         `events` holds at most MAX_VIOLENT, those with the most sources first,
+                                         `shown` is their number and `total` every event that qualifies
     GET  /feed?day=<date>                one built day in feed contract v2 (tic-feed/2, GeoJSON) for COP and other
                                          programs, from the same data as /summary and /countries (pipeline/feed_v2.py)
     GET  /relations?zone=<id>&day=<date>&days=<14-120>&detail=1
@@ -38,7 +40,7 @@ from collections import OrderedDict
 from datetime import date, datetime, timedelta, timezone
 
 from . import countries as countries_mod
-from . import ondemand, statestore
+from . import measures, ondemand, statestore
 from .budget import BudgetExceeded, Ledger
 from .match import load_catalog
 from .relevance import TermMatcher
@@ -207,9 +209,10 @@ def _summary(sink, d: str, catalog) -> dict | None:
     if not s:
         return None
     names = {e["id"]: e["name"] for e in catalog["zones"] + catalog["topics"]}
-    zone_violence = (sink.read_json(f"stories/{d[:4]}/{d[5:7]}/{d[8:10]}/countries.json") or {}).get("zones") or {}
+    ctry = sink.read_json(f"stories/{d[:4]}/{d[5:7]}/{d[8:10]}/countries.json")
+    zone_violence = (ctry or {}).get("zones") or {}
     ents = {}
-    for eid, e in s.get("entities", {}).items():
+    for eid, e in measures.with_zero_entities(s, ctry).items():
         ents[eid] = {
             "name": names.get(eid, eid), "articles": e.get("articles"), "stories": e.get("stories"),
             "filtered_stories": e.get("filtered_stories"), "filtered_articles": e.get("filtered_articles"),
@@ -247,7 +250,8 @@ def _tier_history(sink, d: str, days: list[str], catalog: dict, feed_v2) -> list
         c = sink.read_json(f"{stem}/countries.json")
         zones = (c or {}).get("zones") or {}
         lean = {"partial": s.get("partial"), "entities": {
-            eid: {"alarms": e.get("alarms") or [], "violence": zones.get(eid)} for eid, e in s.get("entities", {}).items()}}
+            eid: {"alarms": e.get("alarms") or [], "violence": zones.get(eid)}
+            for eid, e in measures.with_zero_entities(s, c).items()}}
         # {"state": None} is a real answer (a day that cannot be compared); _cached does not keep a bare None.
         return {"state": feed_v2.day_states(lean, c, catalog, fips)}
 
@@ -316,9 +320,10 @@ def _countries(sink, d: str) -> dict | None:
             "violent_samples": vsamples}
 
 
-def _violent(sink, d: date, ccs: set[str], zones: list[str] | None = None) -> list[dict]:
+def _violent(sink, d: date, ccs: set[str], zones: list[str] | None = None) -> dict:
     """Placed violent events in `ccs`; for zones, the same events the zone violence measure counts (the zone's
-    violence scope, and a headline that names the zone)."""
+    violence scope, and a headline that names the zone). `events` stops at MAX_VIOLENT, most sources first (then
+    most articles); `total` counts them all."""
     rows = sink.read_lines(f"stories/{d:%Y/%m/%d}/violent.jsonl") if sink.exists(f"stories/{d:%Y/%m/%d}/violent.jsonl") else []
     rows = [r for r in rows if r.get("lat") is not None and r.get("lon") is not None
             and str(r.get("url", "")).startswith(("http://", "https://"))]
@@ -329,7 +334,8 @@ def _violent(sink, d: date, ccs: set[str], zones: list[str] | None = None) -> li
     else:
         rows = [r for r in rows if r.get("cc") in ccs]
     rows.sort(key=lambda r: (-(r.get("sources") or 0), -(r.get("articles") or 0)))
-    return [{k: r.get(k) for k in VIOLENT_FIELDS} for r in rows[:MAX_VIOLENT]]
+    events = [{k: r.get(k) for k in VIOLENT_FIELDS} for r in rows[:MAX_VIOLENT]]
+    return {"events": events, "shown": len(events), "total": len(rows)}
 
 
 def _ingest_status(read_state) -> dict:
@@ -435,7 +441,7 @@ def handle(method: str, path: str, params: dict, body: dict | None, sink, *, ai_
                 raise BadRequest("give zone or cc")
             key = f"violent:{d}:{','.join(zones or sorted(ccs))}"
             return 200, {"day": d.isoformat(), "countries": sorted(ccs),
-                         "events": _cached(key, 3600, lambda: _violent(sink, d, ccs, zones))}
+                         **_cached(key, 3600, lambda: _violent(sink, d, ccs, zones))}
         if method == "GET" and path == "/feed":
             from . import feed_v2  # imported here so a doctrine-kit problem can only affect this route
             days = _cached("days", 300, lambda: built_days(sink))

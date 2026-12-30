@@ -253,6 +253,34 @@ class Build(unittest.TestCase):
         self.assertTrue(fc["dropped"] and all(d["errors"] for d in fc["dropped"]))
 
 
+class ZeroCount(unittest.TestCase):
+    """A complete day with no story is a reading of 0; a partial day, or an entity the day does not hold, is not."""
+
+    def title(self, entity, partial=False):
+        s = summary(partial=partial)
+        s["entities"].pop("T4_GNSS_Counterspace")
+        if entity:
+            s["entities"]["T4_GNSS_Counterspace"] = entity
+        fc = feed_v2.build(s, countries(), now=NOW)
+        self.assertEqual(fc["dropped"], [])
+        p = by_id(fc)["topic:T4_GNSS_Counterspace"]["properties"]
+        return p["title"].split(": ", 1)[1], p["measures"]["stories"], p["tier"]
+
+    def test_unscored_zero_reads_as_zero(self):
+        zero = {"attention": None, "alarms": [], "filtered_stories": 0}
+        self.assertEqual(self.title(zero), ("news attention at 0 stories", 0, "routine"))
+
+    def test_scored_zero_keeps_its_score(self):
+        zero = {"attention": {"z": -1.71, "expected": 1.9, "ratio": 0.0, "ratio_shown": 0.0, "floored": True},
+                "alarms": [], "filtered_stories": 0}
+        self.assertEqual(self.title(zero)[0], "news attention at 0, usually 3 or fewer (z -1.7)")
+
+    def test_partial_and_missing_still_read_as_missing(self):
+        zero = {"attention": None, "alarms": [], "filtered_stories": 0}
+        self.assertEqual(self.title(zero, partial=True)[0], "news attention no score yet")
+        self.assertEqual(self.title(None)[:2], ("news attention no score yet", None))
+
+
 class Route(unittest.TestCase):
     def test_get_feed(self):
         api._CACHE.clear()
@@ -285,7 +313,7 @@ class Origins(unittest.TestCase):
         items = by_id(feed_v2.build(summary(), c, now=NOW))
         ks = items["country:KS:violence"]["properties"]
         self.assertEqual((ks["measures"]["origins"], ks["measures"]["largest_origin"]), (12, 8))
-        self.assertIn("one story is 8 of its 20 articles", ks["title"])
+        self.assertIn("one story is at least 8 of its 20 articles", ks["title"])
         cd = items["country:CD:attention"]["properties"]
         self.assertEqual(cd["measures"]["origins"], 95)
         self.assertNotIn("one story", cd["title"])

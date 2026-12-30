@@ -313,6 +313,7 @@ def method() -> dict:
              "overlap, so this z runs large)",
         "cadence": f"daily when the median is at least {DAILY_MIN} articles a day over the last 28 complete days, "
                    f"weekly when the median 7-day total is at least {WEEKLY_MIN}, otherwise too thin to read",
-        "limits": "GDELT carries no wire services, samples non-English press and geocodes place names (it can "
+        "limits": "GDELT carries none of Reuters, AP and AFP, though it does carry some national agencies, such as "
+                  "Anadolu, EFE and Xinhua; it samples non-English press and geocodes place names (it can "
                   "misplace them); outlet countries come from a 2018 table; display only, not a warning",
     }

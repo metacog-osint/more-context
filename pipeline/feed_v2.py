@@ -40,7 +40,9 @@ from tic_doctrine import __version__ as KIT, CONTRACT, CONTRACT_REV, CONTRACT_RE
 from pipeline.zone_scope import scope_id  # noqa: E402
 
 SITE = "https://watchfloor.theintelligence.company"
-METHOD = "watchfloor-feed-1.4"  # 1.4 (23 Nov 2026): contract 2.1 fields; 1.3: origins on country items
+# 1.5 (30 Dec 2026): titles give a count of 0 on a complete day; 1.4 (23 Nov 2026): contract 2.1 fields; 1.3: origins
+# on country items.
+METHOD = "watchfloor-feed-1.5"
 LOOKBACK_DAYS = 35                     # built days read for last_change (two small reads a day, cached)
 ONE_STORY_SHARE = 0.15  # Australia violence 21 Oct 2026: one column was 30 of 167
 FILES_PER_DAY = 192                     # GDELT Events: 96 fifteen-minute files a day in each of two streams
@@ -101,13 +103,22 @@ def _times(x: dict | None, count: int | None = None) -> str:
     return f"{ratio} (z {x['z']:.1f})"
 
 
+def _attention(e: dict, partial: bool) -> str:
+    """A zone's or topic's attention for its title. A complete day with no story is a reading of 0, even when the
+    stored day holds no score for it; a partial day, or an entity missing from the day, has no reading."""
+    att, n = e.get("attention"), e.get("filtered_stories")
+    if n == 0 and not partial and (att or {}).get("z") is None:
+        return "at 0 stories"
+    return _times(att, n)
+
+
 def _one_story(og: dict, articles: int | None) -> str:
-    """'; one story is 30 of its 85 articles' when the largest origin is at least ONE_STORY_SHARE of the count
-    (independent origins, 18 Nov 2026: shown, never scored)."""
+    """'; one story is at least 30 of its 85 articles' when the largest group of links with the same words
+    is at least ONE_STORY_SHARE of the count (independent origins, 18 Nov 2026: shown, never scored)."""
     big = og.get("largest") or 0
     if not articles or big < 5 or big < ONE_STORY_SHARE * articles:
         return ""
-    return f"; one story is {big} of its {articles} articles"
+    return f"; one story is at least {big} of its {articles} articles"
 
 
 def _ncf_rules() -> dict:
@@ -260,7 +271,7 @@ def build(summary: dict, countries: dict | None, *, catalog: dict | None = None,
         att_hit, vio_hit, spikes = _zone_hits(e, partial)
         wp = _wp(z["id"])
         page = f"{SITE}/#/zone/{z['id']}?day={day}"
-        title = f"{z['name']}: news attention {_times(att, e.get('filtered_stories'))}"
+        title = f"{z['name']}: news attention {_attention(e, partial)}"
         if kind == "zone":
             title += f"; violent-event articles {_times(vscore, vio.get('named'))}"
             for k in spikes:

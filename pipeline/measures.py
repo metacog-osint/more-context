@@ -84,6 +84,25 @@ def alarm_reasons(entity: dict) -> list[str]:
     return out
 
 
+# Topics matched on every stored day since the first (28 Sep 2026). A zone's own record of being watched is the day's
+# countries.json, which lists every zone.
+FIRST_TOPICS = ("T1_Critical_Minerals", "T2_Semiconductors", "T3_Undersea_Infrastructure", "T4_GNSS_Counterspace",
+                "T5_Sanctions_Shadow_Fleet")
+
+
+def with_zero_entities(summary: dict, countries: dict | None) -> dict[str, dict]:
+    """The day's entities, with a zero entry for each zone or topic that was watched and matched no article. Builds
+    record the zero themselves (daily.build_day); days built before that left the entity out, which read as
+    missing. Those entries carry no score. Nothing is added unless the day is complete in both files."""
+    ents = dict(summary.get("entities") or {})
+    if is_partial(summary) or not ents or not countries or countries.get("partial"):
+        return ents
+    for eid in (*(countries.get("zones") or {}), *FIRST_TOPICS):
+        ents.setdefault(eid, {"articles": 0, "stories": 0, "filtered_stories": 0, "filtered_articles": 0,
+                              "inflation": None, "attention": None, "alarms": [], "by_group": {}, "top": []})
+    return ents
+
+
 def is_partial(summary: dict) -> bool:
     """A built day is partial when its first cycle file is later than 01:00 UTC on that day."""
     if "partial" in summary:

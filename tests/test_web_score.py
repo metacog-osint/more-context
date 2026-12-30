@@ -7,11 +7,14 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+
+from pipeline import api, countries, events, press, relations
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 NODE = shutil.which("node")
@@ -159,6 +162,68 @@ class SampleHeadlines(unittest.TestCase):
     def test_no_readable_title_leaves_the_cell_empty(self):
         self.assertEqual(one("readableHeads", [{"url": "https://ria.ru/20261125/kushner-2133743899.html", "title": ""}]), [])
         self.assertEqual(one("readableHeads", None), [])
+
+
+@unittest.skipIf(not NODE and not os.environ.get("CI"), "Node is not installed here (CI has it)")
+class CountLines(unittest.TestCase):
+    def note(self, shown, total=None):
+        reply = {"events": [{}] * shown, **({} if total is None else {"shown": shown, "total": total})}
+        return one("eventsNote", reply, "all zones")
+
+    def test_map_line_states_the_cut(self):
+        self.assertEqual(self.note(400, 1973),
+                         "The map shows the 400 events with the most sources, of 1,973 violent events for all zones.")
+        self.assertEqual(self.note(400, 400), "400 violent events are shown for all zones.")
+        self.assertEqual(self.note(1, 1), "1 violent event is shown for all zones.")
+
+    def test_map_line_without_a_total(self):
+        self.assertEqual(self.note(400), "400 violent events are shown for all zones. "
+                                         "The list may be cut at 400, so there may be more.")
+        self.assertEqual(self.note(59), "59 violent events are shown for all zones.")
+
+    def test_links_line_names_what_is_counted(self):
+        n = one("linksNote", {"origins": 7206, "largest": 12}, 8000)
+        self.assertEqual((n["one"], n["text"]), (False, "7,206 differently worded links"))
+        self.assertIn("contain the same words are merged", n["title"])
+        n = one("linksNote", {"origins": 133, "largest": 30}, 167)
+        self.assertEqual((n["one"], n["text"]), (True, "30 have the same link wording"))
+        self.assertIsNone(one("linksNote", {}, 5))
+
+
+class PageStatesTheRules(unittest.TestCase):
+    """Limits and sources as the page words them, against the values the pipeline uses."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = (WEB / "app.js").read_text(encoding="utf-8")
+
+    def test_numbers_match_the_pipeline(self):
+        cap = re.search(r"export const EVENTS_CAP = (\d+);", (WEB / "score.js").read_text(encoding="utf-8"))
+        self.assertEqual(int(cap[1]), api.MAX_VIOLENT)
+        block = self.app[self.app.index("const MEASURES = {"):self.app.index("const MEASURE_ORDER")]
+        least = {m: int(n) for m, n in re.findall(r"(violent|urls): \{.*?least: (\d+)", block, re.S)}
+        self.assertEqual(least, countries.MIN_ARTICLES)
+        self.assertEqual(self.app.count("A country needs at least ${M.least} such articles that day"), 2)
+        self.assertEqual(events.MAX_AGE_DAYS, 2)
+        self.assertIn("dates more than two days before the file that reports it is skipped", self.app)
+
+    def test_elevated_list_is_described_by_its_one_day_rule(self):
+        self.assertNotIn("for weeks", self.app)
+        self.assertEqual(countries.ELEVATED_RATIO, 2)
+        self.assertIn("at twice the 90-day median or more", self.app)
+        self.assertIn("The test reads only that day", self.app)
+
+    def test_agencies(self):
+        self.assertNotIn("carries no wire", self.app)
+        line = "carries none of Reuters, AP and AFP, though it does carry some national agencies"
+        self.assertIn(line, self.app)
+        self.assertEqual(self.app.count("AGENCIES, "), 2)
+        for limits in (press.method()["limits"], relations.method()["limits"]):
+            self.assertIn(line, limits)
+
+    def test_left_out_websites_are_said_to_stay_in_the_event_counts(self):
+        self.assertIn("The country and violence counts still include these websites", self.app)
+        self.assertIn("It does not apply to the country counts, the violence counts", self.app)
 
 
 class PageUsesTheRules(unittest.TestCase):

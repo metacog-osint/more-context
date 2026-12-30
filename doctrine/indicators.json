@@ -31,7 +31,7 @@
   },
   {
    "id": "WF-IND-3",
-   "text": "Violence in a zone country has stayed well above its 90-day normal",
+   "text": "Violence in a zone country is well above its 90-day normal",
    "series": "Elevated list, violence (countries.json lists.violent.elevated)",
    "rule": "country's violent-event articles >= 2x its 90-day median",
    "baseline": "90-day median (rolling)",
