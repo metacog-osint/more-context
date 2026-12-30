@@ -49,7 +49,7 @@ def load_codings(sink, entity: str, day: date) -> dict[str, dict]:
 def unbuilt_rows(sink, day: date) -> list[dict]:
     """The labelled GDELT rows and the feed rows of a day that has no stories file yet, from its cycle files.
 
-    Reading them is two listings and about a hundred object reads (27 s for one zone page, measured 9 Dec 2026), so
+    Reading them is three listings and about a hundred object reads (27 s for one zone page, measured 9 Dec 2026), so
     one copy is kept for ROWS_TTL seconds and serves every zone and topic. Only one day is kept, the last one asked
     for, so a caller cannot fill memory by asking for many days; the lock makes requests that arrive together wait
     for one read instead of each starting their own."""

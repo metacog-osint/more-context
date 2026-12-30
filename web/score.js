@@ -54,6 +54,34 @@ export function baselineNote(s, count, units = "stories") {
   return `${r}× the expected ${s.expected}; ${z}: the ratio and the z use the same baseline`;
 }
 
+// The map's line about its violent events. The API sends at most EVENTS_CAP, those with the most sources first, with
+// `total` = every event that qualifies. A reply without `total` says nothing about the cut, so a full list is
+// described as one that may be cut.
+export const EVENTS_CAP = 400; // pipeline/api.MAX_VIOLENT
+export function eventsNote(reply, where) {
+  const shown = reply.events.length;
+  const some = `${num(shown)} violent event${shown === 1 ? " is" : "s are"} shown for ${where}.`;
+  if (known(reply.total)) {
+    return reply.total > shown
+      ? `The map shows the ${num(shown)} events with the most sources, of ${num(reply.total)} violent events for ${where}.`
+      : some;
+  }
+  return shown === EVENTS_CAP ? `${some} The list may be cut at ${EVENTS_CAP}, so there may be more.` : some;
+}
+
+// The line under a country's article count: `o.origins` is the number of articles left once links with the same words
+// are merged (pipeline/origins.day_origins), `o.largest` the size of the largest group. `one` marks a group of at
+// least 5 articles and 15% of the count.
+export function linksNote(o, articles) {
+  if (!o || !known(o.origins)) return null;
+  const one = Boolean(articles) && o.largest >= 5 && o.largest >= 0.15 * articles;
+  return {
+    one,
+    text: one ? `${num(o.largest)} have the same link wording` : `${num(o.origins)} differently worded link${o.origins === 1 ? "" : "s"}`,
+    title: `Articles whose links contain the same words are merged and counted once, which leaves ${num(o.origins)}. The largest group holds ${num(o.largest)}. Copies with a changed word are counted separately, and so is every link with no readable words, so the number of separate reports is probably lower.`,
+  };
+}
+
 // Sample headlines that can be shown: a link with a title read from it. A link with no readable title is left out,
 // never shown as its site's name.
 export function readableHeads(samples, n = 2) {

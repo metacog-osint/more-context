@@ -42,7 +42,7 @@
       "text": "The previous 28 days describe normal for a zone.",
       "test": {
         "type": "auto",
-        "rule": "Every score carries the 90-day median beside the 28-day z; WF-IND-3 flags weeks-long rises the 28-day z absorbs"
+        "rule": "Every country and zone-violence score carries the 90-day median beside the 28-day z; WF-IND-3 flags a day at twice that median, which a long rise can still reach after the 28-day z has absorbed it"
       },
       "status": "strained",
       "note": "On 27 Oct 2026 Ethiopia's violence read normal against 28 days while running 5.6x its 90-day median. JP 2-01.3 warns that a steady signal can come to look normal.",

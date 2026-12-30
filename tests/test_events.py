@@ -225,6 +225,25 @@ class EventsStorageTests(unittest.TestCase):
             self.assertEqual(stamps, ["20261030100000", "20261030101500", "20261030103000", "20261030231500",
                                       "20261030233000", "20261030234500"])
 
+    def test_the_midnight_files_read_the_evening_before_count_for_their_own_day(self):
+        # GDELT posts the English file stamped 00:00 at about 23:48, so the 23:50 run reads it.
+        with tempfile.TemporaryDirectory() as td:
+            sink = LocalSink(td)
+            stamps = [f"20261228{h:02d}{m:02d}00" for h in range(24) for m in (0, 15, 30, 45)]
+            sink.write_lines("cycles/2026/12/27/235004.jsonl", [
+                events.as_row(self.rec("20261227234500")), events.as_row(self.rec(stamps[0])),
+                {"kind": "press", "stamp": stamps[0], "stream": "english"}])
+            sink.write_lines("cycles/2026/12/28/235004.jsonl", [
+                events.as_row(self.rec(s, stream)) for stream in ("english", "translation")
+                for s in stamps[1 if stream == "english" else 0:]] + [events.as_row(self.rec("20261229000000"))])
+            recs, press = countries.day_records_and_press(sink, date(2026, 12, 28))
+            self.assertEqual((len(recs), len(press)), (192, 1))
+            self.assertEqual(sorted((r["stream"], r["stamp"]) for r in countries.day_records(sink, date(2026, 12, 28))),
+                             sorted((s, t) for s in ("english", "translation") for t in stamps))
+            self.assertEqual(countries.build_day(sink, date(2026, 12, 28))["files"], 192)
+            self.assertEqual([r["stamp"] for r in countries.day_records(sink, date(2026, 12, 27))], ["20261227234500"])
+            self.assertEqual([r["stamp"] for r in countries.day_records(sink, date(2026, 12, 29))], ["20261229000000"])
+
     def test_row_line_starts_with_the_prefix(self):
         with tempfile.TemporaryDirectory() as td:
             sink = LocalSink(td)
@@ -257,6 +276,32 @@ class ApiTests(unittest.TestCase):
             st, _ = api.handle("GET", "/violent", {"day": "2026-10-27", "zone": "T1_Critical_Minerals"}, None, sink,
                                ai_on=False, today=date(2026, 10, 28))
             self.assertEqual(st, 400)
+
+    def test_violent_reply_states_the_full_total(self):
+        api._CACHE.clear()
+        with tempfile.TemporaryDirectory() as td:
+            sink = LocalSink(td)
+            rows = [{"id": f"e{i}", "cc": "ET", "lat": 13.5, "lon": 39.5, "url": f"https://a/ethiopia-clashes-in-tigray-{i}",
+                     "sources": i, "articles": 1} for i in range(api.MAX_VIOLENT + 7)]
+            rows += [{"id": f"s{i}", "cc": "SU", "lat": 15.5, "lon": 32.5, "url": f"https://a/sudan-fighting-in-khartoum-{i}",
+                      "sources": 1} for i in range(3)]
+            rows.append({"id": "x", "cc": "ET", "lat": None, "lon": None, "url": "https://a/ethiopia-clashes-in-tigray", "sources": 99})
+            sink.write_lines("stories/2026/10/27/violent.jsonl", rows)
+
+            def ask(**kw):
+                st, body = api.handle("GET", "/violent", {"day": "2026-10-27", **kw}, None, sink, ai_on=False,
+                                      today=date(2026, 10, 28))
+                self.assertEqual((st, body["shown"]), (200, len(body["events"])))
+                return body["shown"], body["total"], body["events"]
+            n = api.MAX_VIOLENT
+            shown, total, evs = ask(zone="all")
+            self.assertEqual((shown, total), (n, n + 10))
+            self.assertEqual(min(e["sources"] for e in evs), 7)  # the ones with the most sources are kept
+            self.assertEqual(ask(zone="18_Ethiopia_Eritrea")[:2], (n, n + 7))
+            self.assertEqual(ask(zone="13_Sudan")[:2], (3, 3))
+            self.assertEqual(ask(cc="ET")[:2], (n, n + 7))
+            self.assertEqual(ask(zone="15_Cuba")[:2], (0, 0))
+        api._CACHE.clear()
 
     def test_summary_carries_zone_violence_and_entities_carry_map(self):
         with tempfile.TemporaryDirectory() as td:

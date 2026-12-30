@@ -216,8 +216,9 @@ them. `CLAUDE.md` has the summary.
   flag rule matters more than the z.
 - **One story dominates:** the Binance theft drove North Korea-US coverage from 29 Oct to 13 Nov, and 62% of the
   GKG articles mainly about North Korea in 1 to 14 Nov. The measure says attention moved, not why.
-- **Coverage gaps:** GDELT carries no wire services (Watchfloor audit, 31 Oct 2026), samples non-English press
-  through its translation stream, and does not read KCNA or Rodong Sinmun directly; what North Korea says reaches
+- **Coverage gaps:** GDELT carries none of Reuters, AP and AFP (measured 30 Oct 2026), though it does carry
+  some national agencies, such as Anadolu, EFE and Xinhua (links counted on 28 Dec 2026). It samples non-English
+  press through its translation stream, and does not read KCNA or Rodong Sinmun directly; what North Korea says reaches
   it only through other outlets.
 - **Timing:** Korea is UTC+9, so a launch before 09:00 KST falls on the previous UTC day (3 Oct 06:36 KST was
   2 Oct 21:36 UTC); the reference list and the series are both UTC, and matching allows one day either side.

@@ -26,7 +26,8 @@ no alarm, no feed item, until thresholds are set after a month of reading.
 
 GDELT's limits (probe, 15 Nov 2026): direction and partner are often wrong, so a pair is read both ways together;
 small pairs (Japan-North Korea, a median of 1-2 articles a day each way) are too thin to read daily; GDELT carries
-no wires and samples non-English press.
+none of Reuters, AP and AFP (it does carry some national agencies, such as Anadolu, EFE and Xinhua) and samples
+non-English press.
 """
 from __future__ import annotations
 
@@ -376,6 +377,7 @@ def method() -> dict:
              "z runs large)",
         "flag": f"z >= {FLAG_Z} on at least {FLAG_MIN} articles (daily articles both ways, or either direction's "
                 "verbal or material conflict articles); display only, not a warning",
-        "limits": "GDELT often gets direction and partner wrong (read both ways together), carries no wire "
-                  "services and samples non-English press; small pairs are noisy",
+        "limits": "GDELT often gets direction and partner wrong (read both ways together); it carries none of "
+                  "Reuters, AP and AFP, though it does carry some national agencies, such as Anadolu, EFE and "
+                  "Xinhua, and it samples non-English press; small pairs are noisy",
     }

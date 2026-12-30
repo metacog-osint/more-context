@@ -14,22 +14,29 @@ of The Intelligence Company's doctrine kit (`doctrine/kit/`).
 - **Left out** (`catalog/blocklist.json`): sites that are not news or only copy it (a court-records database,
   press-release wires, the Big News Network's ~100 reprint sites, radio-station copies, two aggregators). Removing
   them changed attention counts by 0-3% on 29-30 Oct 2026; they are dropped so story cards and outlet counts stay
-  honest.
+  honest. The list applies to stories and to the zone and topic story counts. It does not apply to the country counts,
+  the violence counts, the map's events or the relations between countries, which come from GDELT's event files.
 
 ## What it measures
 - **Attention:** GDELT articles about each zone and topic, grouped into stories so reprints count once, kept only when
   the headline names the zone (82% precision, 78% retention on the labelled set; likely flattered, see WF-AS-2).
 - **Zone violence:** articles with an assault, fight or mass-violence event (CAMEO 18-20) placed in the zone's
-  countries and a headline that names the zone.
+  countries and a headline that names the zone. Two zones use another country list for violence. Russia-NATO counts
+  Poland, Lithuania, Latvia, Estonia, Finland, Sweden, Norway, Denmark and Russia's Kaliningrad region, and leaves out
+  the rest of Russia and Belarus. Iran and Red Sea counts Iran, Yemen, Iraq, Saudi Arabia, the United Arab Emirates,
+  Qatar, Kuwait, Bahrain and Oman, and scores each of the nine by itself as well.
 - **Countries:** every country's article and violent-event counts from GDELT Events 2.0, with the Rising and Elevated
-  lists.
+  lists. Elevated means that the day's count was at least twice the country's 90-day median; the rule reads that one
+  day. An event that GDELT dates more than two days before its file is skipped.
 - **Framing:** articles by source group, and on-demand story coding (frame, direction, actors) with Gemini under a
   $5 monthly cap.
 
 ## Baselines
-Each measure is compared with the entity's own previous 28 complete days (log-scale z, weekday-adjusted) and with
-its 90-day median. Both are rolling. JP 2-01.3 warns that a steady signal can come to look normal: a long war can sit
-inside the 28-day window (Ethiopia, 27 Oct 2026), so the 90-day ratio is published beside every z (WF-IND-3).
+Each measure is compared with the entity's own previous 28 complete days (log-scale z, weekday-adjusted). Country
+counts and zone violence are also compared with their 90-day median. Both windows are rolling. JP 2-01.3 warns
+that a steady signal can come to look normal: a long war can sit inside the 28-day window (Ethiopia, 27 Oct 2026), so
+the 90-day ratio is published beside the z of every country count and of every zone's violence (WF-IND-3). The
+attention score of a zone or topic carries no 90-day ratio.
 
 ## Anomaly versus warning
 Everything Watchfloor publishes today is a measurement (kind observation; tier routine or anomaly). Warnings, which
