@@ -1,5 +1,6 @@
 import json
 import tempfile
+import unicodedata
 import unittest
 from pathlib import Path
 
@@ -55,14 +56,57 @@ class FoldAndTermTests(unittest.TestCase):
         for headline in ("RSF drone strike on Port Sudan", "الجيش السوداني يسترد مدينة في السودان",
                          "Soudan : les FSR prennent El-Fasher", "Судан: бои в Дарфуре", "Sudan and South Sudan sign deal"):
             self.assertTrue(m.hit("13_Sudan", headline), headline)
-        self.assertLessEqual(set(m.ex), set(m.rx))  # every exclusion belongs to an entity that has terms
+        self.assertLessEqual(set(m.ex) | set(m.ex_accents), m.entities)  # every exclusion belongs to an entity that has terms
+
+    def check(self, entity, on, off):
+        m = relevance.TermMatcher()
+        for headline in on:
+            self.assertTrue(m.hit(entity, headline), headline)
+        for headline in off:
+            self.assertFalse(m.hit(entity, headline), headline)
+
+    def test_a_term_with_an_equals_sign_is_compared_with_its_accents(self):
+        m = relevance.TermMatcher({"S": ["=biển đông", "spratly"]}, {"S": ["=biển đông đúc"]})
+        self.assertTrue(m.hit("S", "Trật tự hàng hải ở Biển Đông"))
+        self.assertTrue(m.hit("S", unicodedata.normalize("NFD", "Trật tự hàng hải ở Biển Đông")))  # split accents
+        self.assertTrue(m.hit("S", "SPRATLY patrol"))  # the other terms still ignore case and accents
+        for headline in ("Nam Bộ mưa dông, biển động mạnh", "Giá xăng dầu biến động", "Bãi biển đông đúc", "bien dong"):
+            self.assertFalse(m.hit("S", headline), headline)
+
+    def test_south_china_sea_terms(self):
+        self.check("08_South_China_Sea", (
+            "中国海警在南海执法", "菲中南海緊張再升溫", "海南提出打造南海区域国际应急救援合作前沿", "中国军方通报美军舰驶入南沙仙宾礁附近海域",
+            "中國海警護航非法漁船", "Bão trên Biển Đông", "Tăng cường tuần tra ở Trường Sa",
+            "China declares nature reserve at Scarborough Shoal", "Un avion près du récif de Scarborough",
+            "WZ-7 đến gần bãi cạn Scarborough", "Tensions in the South China Sea",
+            "南海形势研讨会在海口举行-南海网",  # names the sea as well as the website
+        ), (
+            "海口举办旅游博览会-南海网", "絕命中南海引熱議", "工行支持海南海上风电产业发展", "威海南海新区：朝赏海日东升",
+            "南海农商行IPO第六次中止", "全省首个会客厅在佛山市南海区揭牌", "广州南沙打开海上文旅新空间", "颱風逼近 最快明晚發海警",
+            "Nam Bộ mưa dông, biển động mạnh", "Giá xăng dầu biến động", "Bãi biển đông nghịt khách", "Thị trường sa sút",
+            "Joe Scarborough hosts Morning Joe", "Shark net at Perth's popular Scarborough Beach",
+            "Woodside ships first LNG from Scarborough project",
+        ))
+
+    def test_mali_is_not_the_arabic_word_for_financial(self):
+        self.check("12_Sahel_West_Africa", (
+            "الجيش المالي يستعيد السيطرة على مدينة كيدال", "هجوم مسلح في مالي", "مالي: الجيش يعلن شن عمليات جوية", "انقلاب في النيجر",
+            "马里军方打击武装分子", "Mali : l'armée reprend Kidal",
+        ), (
+            "وزير المالية: زيادة الإيرادات", "برنامج إنقاذ مالي عراقي", "استقبال رئيس ميانمار في ماليزيا", "索马里沿海发生袭击",
+            "马里兰州州长讲话", "马里乌波尔重建",
+        ))
+
+    def test_sudan_is_not_a_sultan_and_the_red_sea_is_not_a_crowded_market(self):
+        self.check("13_Sudan", ("苏丹中部遭无人机袭击", "蘇丹市集遭轟炸"), ("雪州苏丹劝告政治领袖", "丹苏丹华诞"))
+        self.check("11_Iran_Red_Sea", ("红海局势升温", "也门政府军称收复红海港口城市"), ("家用增程SUV市场红海化", "闯进一片红海"))
 
     def test_catalog_terms_compile_and_cover_entities(self):
         m = relevance.TermMatcher()
         cat = load_catalog()
         ids = {e["id"] for e in cat["zones"] + cat["topics"]}
         retired = {r["id"] for r in cat.get("retired", [])}  # kept so older labelled sets still score
-        self.assertEqual(set(m.rx), ids | retired)
+        self.assertEqual(m.entities, ids | retired)
         self.assertTrue(m.hit("01_Ukraine_Conflict", "Зеленський заявив"))
         self.assertTrue(m.hit("10_Israel_Gaza_Lebanon", "İsrail'de seçim"))
 

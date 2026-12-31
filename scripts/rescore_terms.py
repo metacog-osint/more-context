@@ -6,7 +6,8 @@ summary.json (and from them its attention z and alarms, against the earlier days
 re-scored oldest first in a local copy, so each day's baseline reads the re-scored days before it, as the daily
 build would have.
 
-    python -I scripts/rescore_terms.py --start 2026-07-29 --end 2026-11-14 --root data/rescore --fetch --check
+    git show <commit the days were built from>:catalog/title_terms.json > data/terms-before.json
+    python -I scripts/rescore_terms.py --start 2026-07-29 --end 2026-11-14 --root data/rescore --fetch --check --before data/terms-before.json
     python -I scripts/rescore_terms.py --start 2026-07-29 --end 2026-11-14 --root data/rescore
     python -I scripts/rescore_terms.py --start 2026-07-29 --end 2026-11-14 --root data/rescore --write
 
@@ -16,8 +17,8 @@ against a short history and loses the 90-day median, and the days before it woul
 
 --fetch downloads each day's summary.json, countries.json, stories.jsonl and violent.jsonl from the bucket into
 --root (Class B reads; about 4.5 MB of gzip a day) and records each object's generation in --root/manifest.json.
---check re-scores with the terms alone (no exclusions) and must reproduce every stored field, scores included: run it
-first, so a difference is known to come from the change, not from the method. Without --write nothing leaves --root, and --root
+--check re-scores with the catalog the days were built from (--before; without it, the present terms and no
+exclusions) and must reproduce every stored field, scores included: run it first, so a difference is known to come from the change, not from the method. Without --write nothing leaves --root, and --root
 itself is left as fetched: the check re-scores a copy in <root>-check, a dry run one in <root>-dry.
 --write uploads the changed summary.json and countries.json files (gzip, as the bucket sink writes them), each only
 if its generation still matches the manifest (two Class A writes a changed day). Re-scored files carry
@@ -199,7 +200,8 @@ def main() -> int:
     ap.add_argument("--end", required=True, type=date.fromisoformat)
     ap.add_argument("--root", required=True, type=Path)
     ap.add_argument("--fetch", action="store_true", help="download the days from the bucket first")
-    ap.add_argument("--check", action="store_true", help="re-score with no exclusions; must reproduce the stored counts")
+    ap.add_argument("--check", action="store_true", help="re-score with the earlier catalog; must reproduce the stored counts")
+    ap.add_argument("--before", type=Path, help="the title_terms.json the days were built from")
     ap.add_argument("--write", action="store_true", help="upload changed summary.json and countries.json")
     a = ap.parse_args()
     days = [a.start + timedelta(days=i) for i in range((a.end - a.start).days + 1)]
@@ -212,8 +214,9 @@ def main() -> int:
         shutil.rmtree(work, ignore_errors=True)
         shutil.copytree(a.root, work)
     terms = json.loads(TERMS.read_text(encoding="utf-8"))
-    matcher = TermMatcher(terms["terms"], {} if a.check else terms.get("exclude", {}))
-    changes, changed = rescore_days(LocalSink(work), days, matcher, set(terms.get("exclude", {})))
+    before = json.loads(a.before.read_text(encoding="utf-8")) if a.before else {"terms": terms["terms"], "exclude": {}}
+    changes, changed = rescore_days(LocalSink(work), days, catalog_matcher(before if a.check else terms),
+                                    changed_zones(before, terms))
     counts = [c for c in changes if c[2] in ("filtered_stories", "named")]
     for d, eid, f, old, new in changes:
         if f == "attention":
@@ -233,6 +236,16 @@ def main() -> int:
     if a.write:
         upload(a.root, changed)
     return 0
+
+
+def catalog_matcher(catalog: dict) -> TermMatcher:
+    return TermMatcher(catalog["terms"], catalog.get("exclude", {}))
+
+
+def changed_zones(before: dict, after: dict) -> set[str]:
+    """Entities whose terms or exclusions differ between two versions of title_terms.json."""
+    return {eid for eid in set(before["terms"]) | set(after["terms"])
+            if any(before.get(k, {}).get(eid, []) != after.get(k, {}).get(eid, []) for k in ("terms", "exclude"))}
 
 
 def rescore_days(sink, days: list[date], matcher: TermMatcher, zones: set[str]) -> tuple[list[tuple], list[str]]:

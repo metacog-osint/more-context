@@ -36,6 +36,11 @@ def fold(text: str) -> str:
     return "".join(ch for ch in t if not unicodedata.combining(ch)).casefold()
 
 
+def keep_accents(text: str) -> str:
+    """Case-insensitive form that keeps accents, for the terms that only their accents tell apart."""
+    return unicodedata.normalize("NFC", text.translate(_QUOTES)).casefold()
+
+
 def _script(ch: str) -> str:
     try:
         return unicodedata.name(ch).split()[0]
@@ -43,10 +48,10 @@ def _script(ch: str) -> str:
         return ""
 
 
-def term_pattern(term: str) -> str:
+def term_pattern(term: str, form: Callable[[str], str] = fold) -> str:
     """Regex for one catalog term. '*' allows any word ending; spaces and hyphens match either."""
     words = []
-    for word in fold(term).split():
+    for word in form(term).split():
         parts = [re.escape(p) for p in word.replace("*", "\0*\0").split("\0") if p]
         rx = "".join(r"\w*" if p == r"\*" else p for p in parts)
         words.append(rx.replace(r"\-", r"[\s\-]?"))
@@ -59,25 +64,50 @@ def term_pattern(term: str) -> str:
     return body
 
 
+def _compile(catalog: dict[str, list[str]], accents: bool) -> dict[str, re.Pattern]:
+    """One regex per entity, from the terms written with a leading "=" (accents count) or from the others."""
+    out = {}
+    for eid, terms in catalog.items():
+        chosen = [t for t in terms if t.startswith("=") == accents]
+        if chosen:
+            out[eid] = re.compile("|".join(term_pattern(t[1:], keep_accents) if accents else term_pattern(t)
+                                           for t in chosen))
+    return out
+
+
 class TermMatcher:
     """Headline terms per entity. `exclude` lists phrases that contain a term but name somewhere else ("South Sudan"
     contains "Sudan"): they are blanked out before the terms are searched, so "Sudan and South Sudan sign an oil
     deal" still counts for Sudan and "South Sudan to hold elections" does not. Given `terms`, nothing is excluded
-    unless `exclude` is given too; with neither, both come from catalog/title_terms.json."""
+    unless `exclude` is given too; with neither, both come from catalog/title_terms.json.
+
+    A term or phrase that starts with "=" is compared with its accents: in Vietnamese "biển đông" is the South China
+    Sea, "biển động" is a rough sea and "biến động" is a fluctuation. Phrases with "=" are blanked out first, and
+    terms with "=" are searched before the other phrases are blanked, so such a term can contain one of them."""
 
     def __init__(self, terms: dict[str, list[str]] | None = None, exclude: dict[str, list[str]] | None = None):
         if terms is None:
             catalog = json.loads(TERMS.read_text(encoding="utf-8"))
             terms = catalog["terms"]
             exclude = catalog.get("exclude", {}) if exclude is None else exclude
-        self.rx = {eid: re.compile("|".join(term_pattern(t) for t in ts)) for eid, ts in terms.items()}
-        self.ex = {eid: re.compile("|".join(term_pattern(t) for t in ts)) for eid, ts in (exclude or {}).items() if ts}
+        self.entities = set(terms)
+        self.rx, self.rx_accents = _compile(terms, False), _compile(terms, True)
+        self.ex, self.ex_accents = _compile(exclude or {}, False), _compile(exclude or {}, True)
 
     def hit(self, entity: str, text: str) -> bool:
-        rx = self.rx.get(entity)
-        if not (rx and text):
+        if not text or entity not in self.entities:
             return False
-        folded = fold(text)
+        accented = keep_accents(text)
+        ex = self.ex_accents.get(entity)
+        if ex:
+            accented = ex.sub(" ", accented)
+        rx = self.rx_accents.get(entity)
+        if rx and rx.search(accented):
+            return True
+        rx = self.rx.get(entity)
+        if not rx:
+            return False
+        folded = fold(accented)
         ex = self.ex.get(entity)
         if ex:
             folded = ex.sub(" ", folded)

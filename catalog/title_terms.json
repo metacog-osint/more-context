@@ -1,11 +1,19 @@
 {
-  "version": "2026-11-14.1",
-  "notes": "Free keyword baseline for relevance: a story counts for an entity when its headline (or URL words) contains one of these terms. Written once from general knowledge of each zone, before scoring; not tuned to the labelled set. Matching folds case and accents. Latin, Cyrillic and Greek terms match whole words; a trailing * allows any ending. Hangul terms match from a word start. Chinese, Japanese, Arabic, Hebrew and Indic terms match anywhere (those scripts attach prefixes or have no spaces). 18 and 19 were split from 17 on 27 Oct 2026 (17 kept so the 26 Oct labelled set still scores); the TPLF, Fano, Oromia, Isaias, Somaliland, Puntland, Jubaland and AUSSOM terms were added then. exclude (14 Nov 2026): phrases that contain an entity's term but name another place are blanked out of the headline before its terms are searched, so a headline naming both places still counts; written the same way as terms. First: South Sudan, which the Sudan term matched (9 of 167 Sudan stories on 13 Nov 2026).",
+  "version": "2026-12-30.1",
+  "notes": "Free keyword baseline for relevance: a story counts for an entity when its headline (or URL words) contains one of these terms. Written once from general knowledge of each zone, before scoring; not tuned to the labelled set. Matching folds case and accents. Latin, Cyrillic and Greek terms match whole words; a trailing * allows any ending. Hangul terms match from a word start. Chinese, Japanese, Arabic, Hebrew and Indic terms match anywhere (those scripts attach prefixes or have no spaces). 18 and 19 were split from 17 on 27 Oct 2026 (17 kept so the 26 Oct labelled set still scores); the TPLF, Fano, Oromia, Isaias, Somaliland, Puntland, Jubaland and AUSSOM terms were added then. exclude (14 Nov 2026): phrases that contain an entity's term but name another place are blanked out of the headline before its terms are searched, so a headline naming both places still counts; written the same way as terms. First: South Sudan, which the Sudan term matched (9 of 167 Sudan stories on 13 Nov 2026). A term or exclude phrase with a leading = is compared with its accents. 30 Dec 2026: the South China Sea, Sahel, Sudan and Red Sea terms were checked against stored headlines and changed where they matched something else: the website name Nanhai Wang, Zhongnanhai, a Foshan bank, typhoon warnings, the Arabic word for financial, the Chinese word for sultan and the Chinese business phrase for a crowded market.",
   "exclude": {
+    "08_South_China_Sea": [
+      "南海网", "南海網", "中南海", "海南海", "威海南海", "佛山南海", "佛山市南海", "南海农商", "南海農商",
+      "广州南沙", "廣州南沙", "广州市南沙", "廣州市南沙", "發海警", "发海警", "發布海警", "發佈海警",
+      "=biển đông nghịt", "=biển đông đúc", "=biển đông khách", "=biển đông người", "=thị trường sa", "=trường sa thải"
+    ],
+    "11_Iran_Red_Sea": ["一片红海", "一片紅海", "市场红海", "市場紅海", "红海市场", "紅海市場", "迎红海", "迎紅海"],
+    "12_Sahel_West_Africa": ["ماليزي", "مالية", "索马里", "马里兰", "马里奥", "马里乌波尔", "马里亚纳"],
     "13_Sudan": [
       "south sudan*", "soudan du sud", "sud-soudan*", "sudán del sur", "sursudan*", "sudão do sul", "sul-sudan*",
       "sud sudan*", "sudan del sud", "güney sudan*", "sudan selatan", "dél-szudán*", "jižn* súdán*", "sudan południow*",
-      "южн* судан*", "південн* судан*", "νοτι* σουδαν*", "جنوب السودان", "דרום סודאן", "南苏丹", "南蘇丹"
+      "южн* судан*", "південн* судан*", "νοτι* σουδαν*", "جنوب السودان", "דרום סודאן", "南苏丹", "南蘇丹",
+      "雪州苏丹", "雪苏丹", "丹苏丹", "柔佛苏丹", "彭亨苏丹", "霹雳苏丹", "吉打苏丹", "登嘉楼苏丹", "吉兰丹苏丹", "文莱苏丹", "苏丹后", "苏丹红"
     ]
   },
   "terms": {
@@ -30,8 +38,10 @@
     ],
     "08_South_China_Sea": [
       "south china sea", "mar de china meridional", "mar meridional de china", "mer de chine méridionale", "südchinesisch*", "mar cinese meridionale",
-      "mar do sul da china", "южно-китайск*", "південнокитайськ*", "南海", "南中国海", "남중국해", "بحر الصين الجنوبي", "biển đông",
-      "west philippine sea", "spratly", "spratlys", "trường sa", "南沙", "paracel*", "hoàng sa", "西沙", "scarborough", "黄岩岛", "黃岩島",
+      "mar do sul da china", "южно-китайск*", "південнокитайськ*", "南海", "南中国海", "남중국해", "بحر الصين الجنوبي", "=biển đông",
+      "west philippine sea", "spratly", "spratlys", "trường sa", "南沙", "paracel*", "hoàng sa", "西沙", "黄岩岛", "黃岩島",
+      "=菲中南海", "=美中南海", "=越中南海", "scarborough shoal*", "scarborough standoff*", "scarborough patrol*", "scarborough sığ*", "scarborough reef*", "scarborough-riff*", "récif de scarborough", "récif scarborough", "atoll de scarborough",
+      "bajo de scarborough", "bajo de masinloc", "arrecife de scarborough", "atolón de scarborough", "secca di scarborough", "bãi cạn scarborough",
       "second thomas", "ayungin", "仁爱礁", "reed bank", "china coast guard", "chinese coast guard", "中国海警", "海警"
     ],
     "03_Korea_Peninsula": [
@@ -90,7 +100,9 @@
     ],
     "12_Sahel_West_Africa": [
       "sahel*", "сахел*", "萨赫勒", "الساحل",
-      "mali", "malian*", "malien*", "maliano*", "malier*", "малийск*", "马里", "말리", "مالي",
+      "mali", "malian*", "malien*", "maliano*", "malier*", "малийск*", "马里", "말리",
+      "في مالي", "الجيش المالي", "جيش مالي", "دولة مالي", "جمهورية مالي", "حكومة مالي", "شمال مالي", "جنوب مالي", "وسط مالي", "شرق مالي", "غرب مالي",
+      "شرقي مالي", "غربي مالي", "من مالي", "إلى مالي", "على مالي", "بمالي", "لمالي", "مالي..", "مالي:", "باماكو", "كيدال", "تمبكتو", "أزواد",
       "burkina*", "буркина*", "буркіна*", "布基纳法索", "부르키나", "بوركينا",
       "niger", "nigerien*", "nigerino*", "nijer*", "нигер", "нігер*", "尼日尔", "니제르", "النيجر",
       "jnim", "wagner", "africa corps", "africa korps", "африканск* корпус*", "африканськ* корпус*",
