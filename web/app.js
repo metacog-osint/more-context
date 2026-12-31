@@ -1,5 +1,6 @@
 // Watchfloor web app: a static page over the public API (pipeline/api.py). No build step, no dependencies.
 // Every string from the API is inserted as text (never as HTML): headlines are third-party content.
+import { countriesEmpty, feedsEmpty, relationsEmpty, storiesEmpty } from "./empty.js";
 import { baselineNote, eventsNote, linksNote, ratioBase, ratioText, readableHeads, tooFew, zoneDay } from "./score.js";
 
 // On localhost the site reads scripts/dev_server.py's local API instead of the cloud one.
@@ -37,6 +38,18 @@ async function call(path, opts) {
 }
 const get = (path) => call(path);
 const post = (path, data) => call(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+
+// The kit's sentence for an empty list comes as HTML with <time> elements. It is parsed, never assigned to innerHTML.
+function emptyNode(result, cls = "muted", extra = "") {
+  const node = document.importNode(new DOMParser().parseFromString(result.html, "text/html").body.firstElementChild, true);
+  node.classList.add(...cls.split(" "));
+  if (extra) node.append(` ${extra}`);
+  window.TicTime.renderAll(node);
+  return node;
+}
+
+// A count of zero is shown only when its sources were read.
+const NOT_READ = () => h("span", { class: "muted small", title: "Some sources were not read, so this is not a count of zero" }, "—");
 
 // Times follow the viewer's setting (tic-time.js: their own zone by default, or Zulu or any zone they pick).
 const when = (iso) => (iso ? window.TicTime.format(iso) : "—");
@@ -106,6 +119,7 @@ function attentionBadge(att, partial, count) {
 function violenceCell(e, partial) {
   const v = e && e.violence;
   if (!v) return h("span", { class: "muted small" }, "—");
+  if (partial && !v.named) return NOT_READ();
   const s = v.named_score;
   if (partial || !s || s.z === undefined || (s.ratio_shown ?? s.ratio) === null || (s.ratio_shown ?? s.ratio) === undefined) return h("span", { class: "muted small", title: "Articles reporting violence placed in the zone whose headline names it" }, `${v.named}`);
   const what = `${v.named} articles reporting violence placed in the zone whose headline names it (of ${v.articles})`;
@@ -129,8 +143,8 @@ function zoneRows(list, sum, day) {
     const alarms = e && e.alarms && e.alarms.length;
     return h("tr", { class: alarms ? "alarm" : null },
       h("td", null, h("a", { class: "zone-link", href: `#/zone/${ent.id}?day=${day}` }, ent.name)),
-      h("td", { class: "num" }, e ? stories.toLocaleString() : "—"),
-      h("td", { class: "num hide-sm" }, e ? e.stories.toLocaleString() : "—"),
+      h("td", { class: "num" }, !e ? "—" : sum.partial && !stories ? NOT_READ() : stories.toLocaleString()),
+      h("td", { class: "num hide-sm" }, !e ? "—" : sum.partial && !e.stories ? NOT_READ() : e.stories.toLocaleString()),
       h("td", null, e ? attentionBadge(e.attention, sum.partial, stories) : "—"),
       h("td", { class: "hide-sm" }, violenceCell(e, sum.partial)),
       h("td", null, alarms ? h("span", { class: "badge hot", title: `Alarm (an automatic warning rule fired): ${e.alarms.join("; ")}` }, "alarm") : ""));
@@ -260,7 +274,7 @@ function countryRows(ccs, data, metric, kind, ents) {
   });
 }
 
-function countryTable(title, sub, ccs, data, metric, kind, ents) {
+function countryTable(title, sub, ccs, data, metric, kind, ents, builtAt) {
   return [
     h("h2", { title: MEASURES[metric].term }, title),
     h("p", { class: "muted small" }, sub),
@@ -274,7 +288,9 @@ function countryTable(title, sub, ccs, data, metric, kind, ents) {
             ? h("th", { class: "hide-sm", title: EXAMPLES_NOTE }, "Examples, violent events")
             : h("th", { class: "hide-sm", title: data.violent_samples ? EXAMPLES_NOTE : EXAMPLES_NOTE_OLD }, "Examples, any topic"))),
         h("tbody", null, countryRows(ccs, data, metric, kind, ents))))
-      : h("p", { class: "muted" }, "None today."),
+      : emptyNode(countriesEmpty(data, builtAt, kind === "rising"
+        ? `countries where ${MEASURES[metric].short} jumped well above normal`
+        : `other countries where ${MEASURES[metric].short} reached twice the 90-day median`)),
   ];
 }
 
@@ -282,6 +298,8 @@ async function viewRising(params) {
   setNav("rising");
   const ents = await entities();
   const data = await get(`/countries${params.get("day") ? `?day=${params.get("day")}` : ""}`);
+  // /countries carries no build time; the day's summary, built in the same run, does.
+  const builtAt = (await get(`/summary?day=${data.day}`).catch(() => null))?.built_at;
   const picker = h("select", { "aria-label": "Day (UTC)", onchange: (ev) => { location.hash = `#/rising?day=${ev.target.value}`; } },
     data.days.map((d) => h("option", { value: d, selected: d === data.day }, dayLabel(d))));
   const sections = [];
@@ -290,8 +308,8 @@ async function viewRising(params) {
     const l = data.lists[m] || { rising: [], elevated: [] };
     const M = MEASURES[m];
     sections.push(countryTable(`${M.label} rising`, [`Countries where ${M.noun} jumped well above their own last 28 days (`,
-      zTerm(), ` 2.5 or more, and at least 1.5× expected). A country needs at least ${M.least} such articles that day to be listed.`], l.rising, data, m, "rising", ents));
-    sections.push(countryTable(`${M.label} at twice the 90-day median or more`, `Countries that are not on the rising list above, but whose count that day was at least twice the median of their last 90 days. The test reads only that day, so a country can appear after one high day. A country needs at least ${M.least} such articles that day to be listed.`, l.elevated, data, m, "elevated", ents));
+      zTerm(), ` 2.5 or more, and at least 1.5× expected). A country needs at least ${M.least} such articles that day to be listed.`], l.rising, data, m, "rising", ents, builtAt));
+    sections.push(countryTable(`${M.label} at twice the 90-day median or more`, `Countries that are not on the rising list above, but whose count that day was at least twice the median of their last 90 days. The test reads only that day, so a country can appear after one high day. A country needs at least ${M.least} such articles that day to be listed.`, l.elevated, data, m, "elevated", ents, builtAt));
   }
   show(
     h("h1", null, "Rising"),
@@ -563,10 +581,10 @@ function relSpark(p, r, day) {
   }));
 }
 
-function relDirRow(label, short, last, week) {
+function relDirRow(label, short, last, week, complete) {
   return h("tr", null,
     h("td", null, h("span", { class: "hide-sm" }, label), h("span", { class: "show-sm", title: label }, short)),
-    h("td", null, String(week)),
+    h("td", null, !week && !complete ? NOT_READ() : String(week)),
     h("td", null, pct(last.conflict_share_7d), " ", baseNote(last.z_conflict_share_7d, last.base_conflict_share_7d, pct)),
     h("td", null, signed(last.goldstein_7d), " ", baseNote(last.z_goldstein_7d, last.base_goldstein_7d, signed)),
     h("td", { class: "hide-sm" }, signed(last.tone_7d), " ", baseNote(last.z_tone_7d, last.base_tone_7d, signed)));
@@ -576,6 +594,7 @@ function relPair(p, r) {
   const last = p.latest;
   const week = (xs) => xs.slice(-7).reduce((t, x) => t + x, 0);
   const recent = p.flagged[p.flagged.length - 1];
+  const whole = r.complete.slice(-7).every(Boolean);
   return h("div", { class: "rel-pair" },
     h("div", { class: "rel-head" }, h("strong", null, `${p.a_name} – ${p.b_name}`),
       recent ? h("span", { class: "badge warm" }, `flagged ${shortDay(recent)}`) : null,
@@ -587,11 +606,11 @@ function relPair(p, r) {
         h("th", { title: "Goldstein scale: the week's average, from −10 (most hostile) to +10 (most cooperative)" }, "Cooperation"),
         h("th", { class: "hide-sm", title: "Tone: GDELT's score of how negative or positive the wording is, the week's average" }, "Tone"))),
       h("tbody", null,
-        relDirRow(`${p.a_name} → ${p.b_name}`, `${p.a} → ${p.b}`, last.ab, week(p.articles_ab)),
-        relDirRow(`${p.b_name} → ${p.a_name}`, `${p.b} → ${p.a}`, last.ba, week(p.articles_ba)))));
+        relDirRow(`${p.a_name} → ${p.b_name}`, `${p.a} → ${p.b}`, last.ab, week(p.articles_ab), whole),
+        relDirRow(`${p.b_name} → ${p.a_name}`, `${p.b} → ${p.a}`, last.ba, week(p.articles_ba), whole))));
 }
 
-function relationsPanel(r) {
+function relationsPanel(r, ingest) {
   if (!r.pairs.length || !r.days.length) return [h("p", { class: "muted" }, "No relations built for this zone yet.")];
   const flags = r.flags.slice(0, 8);
   const names = Object.fromEntries(r.pairs.flatMap((p) => [[p.a, p.a_name], [p.b, p.b_name]]));
@@ -606,7 +625,7 @@ function relationsPanel(r) {
       ? h("div", null, h("h3", { title: "Counts of GDELT's machine-coded news events; unverified" }, "Flagged days"),
         h("ul", { class: "stories panel", "data-tic-fold": true }, flags.map((f) => h("li", { class: "story" },
           h("span", { class: "story-title" }, dayLabel(f.day)), h("div", { class: "meta" }, flagText(f))))))
-      : h("p", { class: "muted small" }, "No flagged days in this window."),
+      : emptyNode(relationsEmpty(r, ingest, "flagged days in this window"), "muted small"),
   ];
 }
 
@@ -680,7 +699,10 @@ async function viewZone(id, params) {
   const days = await get("/days");
   const day = zoneDay(params.get("day"), days);
   const filter = params.get("filter") === "all" ? "all" : "terms";
-  const [z, st, groups] = await Promise.all([get(`/zone?entity=${id}&day=${day}&filter=${filter}`), get("/status"), groupNames()]);
+  const built = days.days.includes(day);
+  const [z, st, groups, summary] = await Promise.all([get(`/zone?entity=${id}&day=${day}&filter=${filter}`), get("/status"), groupNames(),
+    built && day !== days.today ? get(`/summary?day=${day}`).catch(() => null) : null]);
+  const readState = { day, today: days.today, built, summary, ingest: st.ingest };
   const uncoded = z.stories.filter((s) => !s.coding).length;
   const go = (d, f) => { location.hash = `#/zone/${id}?day=${d}&filter=${f}`; };
   const dayOpts = [...new Set([days.today, day, ...days.days])].sort().reverse();
@@ -720,14 +742,15 @@ async function viewZone(id, params) {
     st.ai !== "on" ? h("p", { class: "note" }, "AI labels (coding) are switched off.") : null,
     z.stories.length
       ? h("ul", { class: "stories panel", "data-tic-fold": true }, z.stories.map((s) => storyItem(s, groups)))
-      : h("p", { class: "muted" }, filter === "terms" ? "No headline names this zone for that day. Untick the filter to see every match." : "No stories for that day."),
+      : emptyNode(storiesEmpty(readState, filter === "terms" ? "headlines that name this zone for that day" : "stories for that day"),
+        "muted", filter === "terms" ? "Untick the filter to see every match." : ""),
     h("p", { class: "muted small" }, `Showing up to 25 stories, largest first. ${z.coded} labelled by AI. Each story is a `,
       gloss("report", "news report"), ", not confirmed by Watchfloor."),
     h("h2", null, "From news feeds and searches"),
     h("p", { class: "muted small" }, "A saved Google News search for this zone, plus items whose headlines name it from Watchfloor's own feeds, outlet searches and Telegram channels. Kept apart from the counts above, which use GDELT only."),
     (z.feeds || []).length
       ? h("ul", { class: "stories panel", "data-tic-fold": true }, z.feeds.map(feedItem))
-      : h("p", { class: "muted" }, "No feed items for that day yet."),
+      : emptyNode(feedsEmpty(readState, "feed items for that day")),
     isZone ? [
       h("h2", null, "Relations between countries"),
       h("p", { class: "muted small" }, "Articles in which ", gloss("gdelt", "GDELT"), " recorded an event between the two countries, counted once per article, by who acts on whom. ",
@@ -755,7 +778,7 @@ async function viewZone(id, params) {
   if (relBox) {
     get(`/relations?zone=${encodeURIComponent(id)}&day=${encodeURIComponent(day)}`)
       .then((r) => {
-        relBox.replaceChildren(...relationsPanel({ ...r, asked: day }).filter(Boolean));
+        relBox.replaceChildren(...relationsPanel({ ...r, asked: day }, st.ingest).filter(Boolean));
         pressBox.replaceChildren(...pressPanel(r.press).filter(Boolean));
       })
       .catch((e) => {

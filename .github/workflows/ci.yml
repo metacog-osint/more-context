@@ -16,3 +16,5 @@ jobs:
       - run: python -m unittest discover -s tests -t . -v
       - name: Doctrine kit copy and registers (tic-doctrine)
         run: python doctrine/kit/tic.py kitcheck && python doctrine/kit/tic.py registers doctrine
+      - name: Empty lists say whether their sources were read (tic-doctrine)
+        run: python doctrine/kit/tic.py empty web/index.html
