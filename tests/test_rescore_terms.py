@@ -83,6 +83,14 @@ class RescoreTests(unittest.TestCase):
         self.assertIn((d, "13_Sudan", "named_score"), [x[:3] for x in changes])
         self.assertIn(f"stories/{d:%Y/%m/%d}/countries.json", files)
 
+    def test_check_uses_the_earlier_catalog_and_covers_every_changed_zone(self):
+        before = {"terms": {"A": ["a"], "B": ["b"], "C": ["c"]}, "exclude": {"A": ["a x"]}}
+        after = {"terms": {"A": ["a"], "B": ["b", "bb"], "C": ["c"]}, "exclude": {"A": ["a x"], "C": ["c x"]}}
+        self.assertEqual(rescore.changed_zones(before, after), {"B", "C"})
+        m = rescore.catalog_matcher(before)
+        self.assertFalse(m.hit("A", "a x"))  # the exclusions the days were built with still apply
+        self.assertTrue(m.hit("C", "c x"))
+
     def test_alarm_follows_the_rescored_count(self):
         m = TermMatcher(TERMS, EXCLUDE)
         for d in self.days[:-1]:
