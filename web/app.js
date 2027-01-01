@@ -899,7 +899,7 @@ function viewTerms() {
   const li = (t) => h("li", null, t);
   show(h("div", { class: "prose" },
     h("h1", null, "Terms of use"),
-    h("p", { class: "muted small" }, "Draft, 27 October 2026."),
+    h("p", { class: "muted small" }, "Last changed 31 October 2026."),
     h("ul", null,
       li("Watchfloor is provided as is, for information and research. It is not advice, and nothing on it is guaranteed accurate, complete or current."),
       li("It is built only from publicly available information. It is a private project of The Intelligence Company and is not affiliated with any government."),
