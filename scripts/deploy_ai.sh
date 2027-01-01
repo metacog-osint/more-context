@@ -2,7 +2,7 @@
 # Turn on MORE CONTEXT's AI coding under the $15/month cap (pipeline/budget.py). Run only with approval.
 # 1. lets the ingest service account call Vertex AI (alarm coding and the API both run as it)
 # 2. redeploys mc-ingest with MC_AI=on (alarm-triggered coding)
-# 3. deploys the public API mc-api (anyone may read and request on-view coding; the ledger caps spend)
+# 3. deploys the public API mc-api, which never calls Vertex AI (MC_AI there only sets what /status reports)
 # Since 30 Oct 2026 both keep the ingest state in Firestore (MC_STATE=firestore, pipeline/statestore.py): the
 # service account needs Firestore read/write (roles/datastore.user; (default) database, mc_state collection).
 # Cloud Run's free tier covers the API's requests; the only spend is Vertex, capped at $15/month (MC_AI_MONTHLY_CAP_USD, set below; the code default is 5).
@@ -29,5 +29,5 @@ gcloud functions deploy mc-api --gen2 --project=${PROJECT} --region=${REGION} \
 
 # mc-api serves one request at a time: at 512Mi it gets 0.33 vCPU, and Cloud Run allows --concurrency above 1 only
 # with --cpu=1 or more, which changes what a request costs. pipeline/api.py is ready for more (it locks its cache,
-# computes a miss once and codes one request at a time), so raising it is those two flags and nothing else.
+# computes a miss once), so raising it is those two flags and nothing else.
 # Kill switch: redeploy either function with MC_AI=off (or set the cap lower with MC_AI_MONTHLY_CAP_USD).

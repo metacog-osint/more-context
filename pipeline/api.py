@@ -1,4 +1,4 @@
-"""Public read API for Watchfloor (working name MORE CONTEXT), with on-view coding under the monthly AI cap.
+"""Public read API for Watchfloor (working name MORE CONTEXT). It never calls the model.
 
     GET  /status                         AI on/off, this month's spend against the cap, last ingest run
     GET  /entities                       zones and topics: id, name, profile
@@ -7,7 +7,7 @@
     GET  /zone?entity=<id>&day=<date>&filter=terms|all
                                          top stories for one zone or topic and day, with any cached codings;
                                          filter=terms (default) keeps stories whose headline names the zone
-    POST /code {"entity", "day", "filter"}  code the stories /zone shows that are not coded yet (anyone; capped)
+    /code                                retired: answers 410, because visitors can no longer start AI coding
     GET  /countries?day=<date>           every country's attention and violence against its own normal, with the
                                          Rising and Elevated lists and sample headlines (GDELT Events)
     GET  /violent?day=<date>&zone=<id>|cc=<FIPS>
@@ -27,9 +27,8 @@
                                          country, and the page listing them (pipeline/site_feeds.py; not JSON, so
                                          served by feeds_file, not handle)
 
-Anyone may call it (26 Oct 2026). Spending is bounded by the ledger (pipeline/budget.py): $5 a month,
-on-view work at most $0.50 a day and never the last $1 (kept for alarms). A request codes at most 25 stories
-that Watchfloor already stored; callers cannot send their own text to the model.
+Anyone may call it. It serves stored data and the codings already made. Only the private ingest job codes stories,
+when a free alarm fires, under the monthly cap (pipeline/budget.py).
 """
 from __future__ import annotations
 
@@ -41,7 +40,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from . import countries as countries_mod
 from . import measures, ondemand, statestore
-from .budget import BudgetExceeded, Ledger
+from .budget import Ledger
 from .match import load_catalog
 from .relevance import TermMatcher
 from .stories import title_from_url
@@ -55,21 +54,19 @@ VIOLENT_FIELDS = ("id", "day", "code", "a1", "a2", "place", "cc", "adm1", "lat",
 CODING_FIELDS = ("relevance", "belongs_to", "event_type", "quad", "direction", "source_actor", "target_actor",
                  "place", "country", "killed", "wounded", "casualty_source", "indicator_ids", "frame",
                  "confidence", "gist", "model", "coded_at", "source")
-CORS = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+CORS = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Max-Age": "3600"}
 CACHE_MAX = 256  # units. Callers choose the keys (day, zone, country), so the cache drops its least recently used
 #                  entries past this. Most entries are one unit (a few KB to about 0.3 MB); the large kinds weigh
 #                  more (CACHE_WEIGHT), so the whole stays near 100 MB of the instance's 512 whatever is asked for.
 #                  One /feed alone uses about 38 small entries (35 days of tiers), which a smaller cap would churn.
 CACHE_WEIGHT = {"countries": 8, "relations_series": 8, "violent": 2, "feeds": 8}  # by the key's first part
-CODE_WAIT_S = 60  # how long a coding request waits for the one before it, well inside the 120 s request limit
 ZONE_TTL_OPEN, ZONE_TTL_BUILT = 600, 3600
 FEEDS_TTL = 900  # /feeds/: rebuilt at most every 15 minutes, from the newest built day  # /zone: today and yesterday still change; an older day is built
 _CACHE: OrderedDict[str, tuple[float, object]] = OrderedDict()
 _CACHE_LOCK = threading.Lock()  # guards _CACHE itself
 _FILL_LOCKS: dict[str, threading.Lock] = {}  # one per key: requests for the same miss share one read, and a slow
 #                                              miss never holds up a different key
-_CODE_LOCK = threading.Lock()  # one coding request at a time: two at once could send the same stories twice
 _MATCHER: TermMatcher | None = None
 
 
@@ -176,7 +173,7 @@ def built_days(sink) -> list[str]:
 
 
 def zone_stories(sink, eid: str, d: date, filtered: bool, stories: list[dict] | None = None) -> list[tuple[dict, bool]]:
-    """The stories /zone shows and /code codes: up to 25, largest first, optionally headline-filtered."""
+    """The stories /zone shows: up to 25, largest first, optionally headline-filtered."""
     m = _matcher()
     out = []
     for s in (ondemand.day_stories(sink, eid, d) if stories is None else stories):
@@ -189,7 +186,7 @@ def zone_stories(sink, eid: str, d: date, filtered: bool, stories: list[dict] | 
 
 
 def zone_view(sink, eid: str, d: date, filtered: bool, today: date) -> tuple[list[tuple[dict, bool]], list[dict]]:
-    """(the stories /zone shows and /code codes, the feed stories /zone lists) for one zone or topic and day, from
+    """(the stories /zone shows, the feed stories /zone lists) for one zone or topic and day, from
     one read of the day and then kept: 10 minutes for today and yesterday, an hour for an older, built day. Only
     the stories shown are kept (at most 25 and 20), never the day. Codings are not part of it: they are read on
     every request, so a story coded a moment ago shows as coded."""
@@ -352,10 +349,10 @@ def _ingest_status(read_state) -> dict:
 
 
 def handle(method: str, path: str, params: dict, body: dict | None, sink, *, ai_on: bool | None = None,
-           ledger: Ledger | None = None, code=ondemand.code_entity_day, catalog: dict | None = None,
+           ledger: Ledger | None = None, catalog: dict | None = None,
            today: date | None = None, read_state=None) -> tuple[int, dict]:
-    """(HTTP status, JSON body). Pure function of its inputs, so it is tested without a server. `read_state`
-    returns the ingest state (statestore.py); by default the sink's `state/state.json`."""
+    """(HTTP status, JSON body). Pure function of its inputs, so it is tested without a server. No route reads
+    `body`. `read_state` returns the ingest state (statestore.py); by default the sink's `state/state.json`."""
     catalog = catalog or load_catalog()
     read_state = read_state or (lambda: sink.read_json(statestore.STATE_KEY))
     ledger = ledger or Ledger(sink)
@@ -392,26 +389,8 @@ def handle(method: str, path: str, params: dict, body: dict | None, sink, *, ai_
                          "stories": [_story(s, cached.get(s["story_id"]), p) for s, p in shown],
                          "coded": sum(1 for s, _ in shown if s["story_id"] in cached),
                          "feeds": [_feed(s) for s in feeds]}
-        if method == "POST" and path == "/code":
-            body = body or {}
-            eid, d = _entity(body.get("entity"), catalog), _day(body.get("day"), today)
-            filtered = _filter(body.get("filter"))
-            if not ai_on:
-                return 503, {"error": "AI coding is switched off", "budget": ledger.status()}
-            ids = [s["story_id"] for s, _ in zone_view(sink, eid, d, filtered, today)[0]]
-            if not _CODE_LOCK.acquire(timeout=CODE_WAIT_S):
-                return 429, {"error": "another coding request is still running; try again in a minute",
-                             "budget": ledger.status()}
-            try:
-                r = code(sink, eid, d, "view", ledger=ledger, story_ids=ids)
-            except BudgetExceeded:
-                return 429, {"error": "AI budget for now is used up; stories stay readable without coding",
-                             "budget": ledger.status()}
-            finally:
-                _CODE_LOCK.release()
-            if r["stories"] < len(ids):  # the day was regrouped since the page was kept: show it afresh next time
-                _forget(_zone_key(eid, d, filtered))
-            return 200, {k: r[k] for k in ("entity", "day", "stories", "already_coded", "coded", "cost_usd")}
+        if path == "/code":
+            return 410, {"error": "visitors can no longer start AI coding; stories keep the codings already made"}
         if method == "GET" and path == "/countries":
             days = _cached("country_days", 300, lambda: country_days(sink))
             d = params.get("day") or (days[0] if days else None)

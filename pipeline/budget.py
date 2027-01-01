@@ -1,11 +1,11 @@
 """Monthly AI spend ledger: every Vertex call is reserved against it first and settled afterwards.
 
 Limits: a hard cap per calendar month (UTC), across everything MORE CONTEXT asks of Gemini. The deployed
-functions set it to $15 (MC_AI_MONTHLY_CAP_USD in scripts/deploy_ai.sh); without that setting it is $5. Anyone may trigger on-view coding while the cap allows; alarm-triggered coding stays on.
+functions set it to $15 (MC_AI_MONTHLY_CAP_USD in scripts/deploy_ai.sh); without that setting it is $5. They spend
+only on alarms (source `alarm`).
 
-- `view` work (a person opened a zone or story) may use the cap minus ALARM_RESERVE, and at most
-  VIEW_DAILY_USD per UTC day, so one busy visitor cannot spend the month in an afternoon and alarms
-  always have money left.
+- `view` work (stories that a person asks for) may use the cap minus ALARM_RESERVE, and at most VIEW_DAILY_USD per UTC
+  day, so alarms always have money left. No deployed function starts any.
 - `alarm` work (a free measure crossed its threshold) may use the whole cap.
 - A call reserves its estimated cost (with a safety margin) before it is sent and settles to the cost
   computed from Vertex's own token counts afterwards. A reservation left unsettled for 15 minutes (a crash

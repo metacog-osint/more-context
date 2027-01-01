@@ -40,8 +40,6 @@ h2 { font-size: 17px; margin: 28px 0 10px; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0 0 16px; }
 select, button { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
 button { cursor: pointer; }
-/* Dark text on amber in both modes (14 Nov 2026): white on the light amber read 4.0:1, under WCAG AA's 4.5:1. */
-button.primary { background: var(--accent); border-color: var(--accent); color: #1a1206; font-weight: 600; }
 /* The shared Time dialog (tic-time.css) puts white text on --accent: 4.0:1 on light amber, 1.9:1 on dark. */
 .tic-time-dialog .tic-time-actions .tic-time-done { color: #1a1206; }
 button:disabled { opacity: .5; cursor: not-allowed; }
