@@ -1,8 +1,8 @@
 """Code stories only when they are needed, and never twice.
 
-Two callers: a person opening a zone (`source="view"`, through the public API or the CLI) and a free alarm
-in the daily build (`source="alarm"`). Both code at most the top MAX_STORIES stories of one zone or topic
-for one UTC day, in one Vertex request, after reserving the estimated cost in the monthly ledger.
+The caller is a free alarm in the daily build (`source="alarm"`). The ledger also knows `source="view"`, for stories
+that a person asks for; no deployed function uses it. Each call codes at most the top MAX_STORIES stories of one
+zone or topic for one UTC day, in one Vertex request, after reserving the estimated cost in the monthly ledger.
 
 Codings are cached at `codings/YYYY/MM/DD/<entity>.jsonl`; stories already there are never sent again.
 Stories come from the daily build (`stories/YYYY/MM/DD/stories.jsonl`) or, for a day not built yet, from

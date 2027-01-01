@@ -29,7 +29,7 @@ studies behind the scores are in `docs/method/`, and those behind the relations 
 - **Countries:** every country's article and violent-event counts from GDELT Events 2.0, with the Rising and Elevated
   lists. Elevated means that the day's count was at least twice the country's 90-day median; the rule reads that one
   day. An event that GDELT dates more than two days before its file is skipped.
-- **Framing:** articles by source group, and on-demand story coding (frame, direction, actors) with Gemini under a
+- **Framing:** articles by source group, and story coding on alarm days (frame, direction, actors) with Gemini under a
   monthly cap of $15.
 
 ## Baselines

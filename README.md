@@ -21,7 +21,7 @@ The picture shows the counts for 27 December 2026.
 - **Measures.** Each zone's story count is compared with its own last 28 days. The site also shows each country's
   articles and reported violence, the relations between countries, and the tone of one country's press about another.
 - **AI labels.** Gemini, on Vertex AI, labels up to 25 of a day's largest stories for one zone or topic. It does this
-  when the count of stories raises an alarm or when a visitor asks for it. No other story is labelled.
+  only when the count of stories raises an alarm. No other story is labelled.
 
 The method is described in [`doctrine/method.md`](doctrine/method.md). A draft warning charter for Iran and the
 Red Sea is in `catalog/indicators/`. No code reads it yet, and Watchfloor sets no warning levels today.

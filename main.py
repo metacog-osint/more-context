@@ -3,8 +3,8 @@
 - `ingest`: one 15-minute ingest cycle into the MC_BUCKET bucket. Deployed private; Cloud Scheduler calls it
   with an OIDC token. Codes alarm-triggered entity-days when MC_AI=on. Keeps its state in Firestore when
   MC_STATE=firestore (pipeline/statestore.py), else in the bucket.
-- `api`: the public read API with on-view coding under the monthly AI cap (pipeline/api.py). Deployed
-  as its own function (`mc-api`), open to anyone.
+- `api`: the public read API (pipeline/api.py), which never calls the model. Deployed as its own function
+  (`mc-api`), open to anyone.
 """
 import json
 import os
@@ -56,10 +56,6 @@ def api(request):
         status, text, ctype = api_handler.feeds_file(request.path, _get_sink())
         return text, status, {**api_handler.CORS, "Content-Type": ctype,
                               "Cache-Control": "public, max-age=900" if status == 200 else "no-store"}
-    body = request.get_json(silent=True) if request.method == "POST" else None
-    status, out = api_handler.handle(request.method, request.path, dict(request.args), body, _get_sink(),
+    status, out = api_handler.handle(request.method, request.path, dict(request.args), None, _get_sink(),
                                      read_state=_get_store().read)
-    if request.method == "POST":
-        print(json.dumps({"severity": "INFO", "message": "mc-api code", "status": status,
-                          "result": {k: out.get(k) for k in ("entity", "day", "coded", "cost_usd", "error")}}))
     return json.dumps(out, ensure_ascii=False), status, headers

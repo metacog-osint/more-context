@@ -89,7 +89,7 @@
       "question": "How is each side telling the story of a zone, and where do their accounts diverge?",
       "series": [
         "articles by source group (summary.json by_group)",
-        "story coding: frame, direction, actors (codings/, on demand)"
+        "story coding: frame, direction, actors (codings/, on alarm days)"
       ],
       "warning_problems": [
         "WF-WP-Z01",
