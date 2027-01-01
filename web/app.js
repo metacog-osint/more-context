@@ -445,7 +445,7 @@ function codingView(c) {
   const dir = c.direction === "escalating" ? "esc" : c.direction === "de-escalating" ? "deesc" : "";
   const by = `AI coding by ${c.model || "Google Gemini"}${c.coded_at ? `, ${when(c.coded_at)}` : ""}, from the headline only; machine-generated and can be wrong`;
   return h("div", { class: "coding" },
-    reliability("AI-labelled", c.confidence ? `${by}. The model's own confidence: ${c.confidence}` : by),
+    reliability("AI-labelled", by),
     h("span", { class: `chip ${c.relevance}` }, c.relevance === "on" ? "on topic" : c.relevance === "off" ? "off topic" : "unclear"),
     c.event_type && c.event_type !== "NONE" ? h("span", { class: "chip" }, c.event_type.toLowerCase()) : null,
     c.direction && c.direction !== "neutral" ? h("span", { class: `chip ${dir}` }, c.direction) : null,
@@ -832,7 +832,7 @@ function viewAbout() {
         h("a", { href: "#/sources" }, "Sources"), " page lists every source and how it is read."),
       li("Some websites are left out of GDELT's articles because they are not news or only copy it: a court-records database, press-release wires, a network of about 100 look-alike reprint sites, and radio-station copies. The list and the reasons are on the Sources page. The list applies to stories and to the story counts for zones and topics. The country and violence counts still include these websites, because they come from GDELT's separate event files."),
       li("Articles become stories: reprints and near-identical headlines are merged, so one wire story is counted once."),
-      li("A headline filter, which costs nothing to run, keeps stories that name the zone. In a first test on 278 stories it raised the on-topic share from 42% (the matching rules alone) to about 82%; the test set will grow."),
+      li("A headline filter, which costs nothing to run, keeps stories that name the zone. In a first test on 278 stories it raised the on-topic share from 42% (the matching rules alone) to about 82%. An AI model (Claude) wrote both the filter's terms and the test's labels, so the true share may be lower."),
       li("Measures that cost nothing to run use GDELT's stories: ", gloss("news-attention", "attention"),
         ", the day's count of stories whose headline names the zone, against the zone's own last 28 days (its ", gloss("baseline", "baseline"),
         ", adjusted for the day of the week). Counting one source keeps each day comparable with the zone's history."),

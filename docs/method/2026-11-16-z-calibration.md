@@ -1,34 +1,30 @@
-# Watchfloor z calibration: measured proposal (16 Nov 2026)
+# Watchfloor z calibration (16 Nov 2026)
 
-Written for a decision. Nothing here is live: no scoring change, no bucket write, no commit, no deploy. Measured
-16 Nov 2026, about 9:00-10:45 AM CST, from read-only copies of the stored days. Answers the 15 Nov 2026 suite review,
-Watchfloor section (`the private planning notes:1441-1457`).
+**This scoring has been live since 17 Nov 2026.** The scores on the site, in the API and in the feed use the estimators recommended
+here, and the stored days from 29 Jul 2026 were re-scored with them. The last two sections say what was built and what
+the re-score changed.
 
-Prototype code: worktree a separate worktree, branch `method/z-calibration` (from
-`origin/main` `017cc35`, uncommitted), folder `scripts/zcal/`: `estimators.py` (the options), `real.py` (stored days),
-`sim.py` (event-free simulation), `report_real.py`, `listings.py`, `zones.py`, `zone_filter.py`, `tone.py`. Standard
-library only, run with `python -I`. Data copies on C: (`%TEMP%\zcal`): `countries.json` 29 Jul-15 Nov (29 Jul-14 Nov
-from `more-context\data\rescore`, 15 Nov and `relations/series.json` read from the bucket), `violent.jsonl` and
-`summary.json` read in place from `data\rescore` (no recursive scan).
+An AI session (Claude) wrote this study and took its measurements on 16 Nov 2026, from read-only copies of the stored
+days. Sections 1 to 4 describe the scoring as it was before the change, so "live" and "today" in them mean the scoring
+in use until 17 Nov 2026.
 
-## Decision (16 Nov 2026, about 10:05 AM CST)
+The code of the study is in `scripts/zcal/`: `estimators.py` (the options), `real.py` (stored days), `sim.py`
+(event-free simulation), `report_real.py`, `listings.py`, `zones.py`, `zone_filter.py` and `tone.py`. It uses the
+standard library only and runs with `python -I`. The data are each day's `countries.json`, `violent.jsonl` and
+`summary.json` for 29 Jul-15 Nov 2026, and `relations/series.json`.
 
-The recommended option was picked on all four: C for countries and B for zones, zone violence and pair counts; the
-ratio floor max(expected, 90-day median, 3); zone-country items neutral now, (b) after the charters; T2 for press tone
-and the pairs' 7-day values. Built the same day on branch `method/z-calibration` (section "What was built", at the end).
+## Results in brief
 
-## Recommendation in brief
-
-| # | Problem | Recommend | Effect measured |
+| # | Problem | Change | Effect measured |
 |---|---|---|---|
 | 1 | Rising z inflated | Countries: option **C** (pooled weekday shape, median centre, MAD scale with a Poisson floor, predictive term, t on the MAD's degrees of freedom). Zones, zone violence and relation-pair counts: option **B** (same model as today, honest SD) | Event-free: z >= 2.5 on 0.26-0.38% of country-days (live estimator 2.9-3.1%; target 0.62%). Stored days: 1.0-1.8% (live 5.1-5.2%). Feed country items 14.6 a day to 9.7 |
 | 2 | "79.3x normal" | Ratio over max(expected, 90-day median, 3); write the count when the floor binds | Guinea 13 Nov 79.3x to 5.0x, still listed (C z 2.70); violence listings at 20x+ 12 to 6 |
-| 3 | Zone countries as H1 | (a) neutral now; (b) zone-named articles >= 5 after the charters | (b) keeps 144 of 231 items in 96 days; Russia-NATO and South China Sea countries mostly fail it |
+| 3 | Zone countries as H1 | (a) neutral. Option (b), at least 5 zone-named articles, was measured and is not built | (b) keeps 144 of 231 items in 96 days; Russia-NATO and South China Sea countries mostly fail it |
 | 4 | Press-tone z | T2: daily-tone SD, weighted means, autocorrelation inflation, t | Event-free 0.5% at abs(z) >= 2.5 (live 6.8%); UK press on Ukraine 10.2 to 3.0 |
 
 Thresholds stay as they are (Rising z 2.5, alarm z 2.0); the estimators change. C runs a little conservative on
-event-free data (0.26-0.38% against 0.62%); lowering Rising to about z 2.3 would match the nominal rate, which I do
-not recommend until a backtest against dated events exists (the review's UCDP gap, `findings.md:1477`).
+event-free data (0.26-0.38% against 0.62%); lowering Rising to about z 2.3 would match the nominal rate. That should
+wait for a backtest against dated events, and none exists.
 
 ## 1. The Rising z-score
 
@@ -69,7 +65,7 @@ SD 0.2). Rising = z >= 2.5, >= 1.5x expected, >= 40 / 15 articles.
 | D | 1.24 / 1.17 | 1.96 / 2.26 | 0.97 / 1.07 | 2.4 / 2.6 | 4.6 / 6.3 |
 | E | 1.06 / 1.09 | 1.01 / 1.26 | 0.43 / 0.52 | 2.6 / 2.8 | 0.84 / 1.66 |
 
-Normal reference: 0.62% at 2.5, 0.13% at 3.0. A reproduces the review verifier's figure (SD 1.36, 3.4%).
+Normal reference: 0.62% at 2.5, 0.13% at 3.0. A separate earlier check of A gave an SD of 1.36 and 3.4%.
 
 **Stored days**, 12 Aug-15 Nov 2026 (96 scored days, 22,016 country-days per measure). These contain real events, so
 the rates are an upper bound on false alarms; the interquartile SD (IQR / 1.349) reads the body of the distribution,
@@ -105,17 +101,17 @@ Named listings under each option (z; "L" listed):
 
 | Listing | Articles | Live | B | C |
 |---|---|---|---|---|
-| Guinea violence 13 Nov (clashes in Siguiri and Balato, HANDOFF.md) | 15 | L 6.67 | L 4.10 | L 2.70 |
+| Guinea violence 13 Nov (clashes in Siguiri and Balato) | 15 | L 6.67 | L 4.10 | L 2.70 |
 | Central African Republic violence 23 Sep | 24 | L 7.59 | L 4.47 | L 3.31 |
 | Latvia violence 14 Aug (sample headlines: drone shot down) | 125 | L 8.75 | L 3.50 | L 3.18 |
 | Germany violence 2 Sep (sample headlines: drone attack on Leipzig airport blamed on Russia) | 255 | L 5.47 | L 3.56 | L 3.55 |
 | Poland violence 8 Nov (sample headlines: Krakow shooting) | 517 | L 4.59 | L 3.11 | L 4.13 |
 | Albania violence 14 Oct (sample headlines: student protests turn violent) | 64 | L 3.32 | 2.37 | L 2.69 |
 | Iran violence 31 Aug (sample headlines: US strikes on Larak Island) | 682 | L 4.68 | L 3.16 | L 3.61 |
-| Taiwan violence 13 Nov (the review's fraud-story case) | 20 | 2.27 | 1.68 | 1.33 |
+| Taiwan violence 13 Nov (its articles include one about online fraud) | 20 | 2.27 | 1.68 | 1.33 |
 
-**Spot check of dropped listings** (my reading of the stored sample headlines, six per listing, unverified beyond
-that): of 12 violence listings C drops, chosen at random, 9 read as noise (Mexico 6 Sep fiction and local politics,
+**Spot check of dropped listings.** An AI session (Claude) read the stored sample headlines, six per listing. No
+person has checked its reading, and no dropped attention listing was sampled. Of 12 violence listings C drops, chosen at random, 9 read as noise (Mexico 6 Sep fiction and local politics,
 Switzerland 26 Oct, Sri Lanka 10 Sep, Greece 15 Nov celebrity stories, Czech Republic 12 Aug, UK 9 Nov, Brazil 18 Sep,
 Iran 15 Nov, Panama 13 Aug) and 3 carry a real event: Syria 1 Oct (gunmen kill seven on a bus), Iraq 9 Nov (drone
 strike on the Khor Mor gas field), Djibouti 13 Sep (Houthi and Red Sea coverage, likely placed in Djibouti by
@@ -127,7 +123,7 @@ trigger for coding). 28 Sep-14 Nov, 711 entity-days (`scripts/zcal/zones.py`; th
 live; 20 entity-days differ in z by more than 0.01): live 47 alarms (6.6%), B 16 (2.3%), C 26 (3.7%). C's pooled weekday shape hurts here:
 headline-filtered zone stories do not share GDELT's weekend dip (pooled Saturday -0.35, Sunday -0.47 in log units),
 and C drops Taiwan Strait on 12 Nov (185 stories against a usual 60-110; live z 4.26, B 2.93, C 1.89). So zones keep
-their own weekday means: B. AI spend is $0.05 of $5 this month (HANDOFF.md), so fewer alarms costs nothing; keeping
+their own weekday means: B. AI spend was $0.05 in November up to that date, under a monthly cap of $5 at the time. Keeping
 today's alarm volume would need a lower alarm threshold under B (not measured).
 
 **Proposal.**
@@ -135,7 +131,7 @@ today's alarm volume would need a lower alarm threshold under B (not measured).
    pair-count flags).
 2. `countries.score` uses C for the Rising list, the feed and COP.
 3. Rescore the stored `countries.json` and `summary.json` scores with the new estimators (like `rescore_terms.py`:
-   `--check` first, a dry run on a copy, approval before `--write`), so the history and the website agree.
+   `--check` first, then a dry run on a copy, then `--write`), so the history and the website agree.
 4. Rename "z" in titles to "z (calibrated)" for the first month, so COP and readers know the scale changed on that date.
 
 ## 2. "N× normal" on small counts
@@ -143,8 +139,8 @@ today's alarm volume would need a lower alarm threshold under B (not measured).
 **What happens.** The title's ratio is `count / expected` (`pipeline/feed_v2.py:63-68` `_times`, ratio from
 `pipeline/measures.py:53`). On a baseline of mostly zero days the expected value is near zero: Guinea's violence on
 13 Nov was 15 articles against 0.19 expected (Fridays 0, 1, 0, 0), so "79.3x normal (z 6.7)". The z is the bigger
-problem for COP: COP ranks Watchfloor items by `measures.score.z` (`../cop\config\programs.json`, the
-`watchfloor` strength rule; `tools/snapshot.py:74-87`), and a near-zero baseline with the 0.15 SD floor gives a large z.
+problem for COP: COP ranks Watchfloor items by `measures.score.z` (`config/programs.json` and
+`tools/snapshot.py` in the COP repository), and a near-zero baseline with the 0.15 SD floor gives a large z.
 
 **Measured, live listings 12 Aug-15 Nov 2026 (stored `countries.json`):**
 
@@ -175,8 +171,8 @@ The 90-day median alone does not help before a country has 60 complete reference
 every day before about 27 Sep; the fixed 3 always applies.
 
 **z on small baselines under each estimator** (Guinea violence, 13 Nov): live 6.67; B 4.10; C 2.70 (expected 2.0).
-Every option still lists Guinea (z >= 2.5, ratio >= 1.5, 15 articles), which is right: HANDOFF.md records the clashes
-in Siguiri and Balato as real.
+Every option still lists Guinea (z >= 2.5, ratio >= 1.5, 15 articles), which fits the clashes
+reported in Siguiri and Balato.
 
 **Proposal.**
 1. Ratio in titles: `count / max(expected, median90, 3)`; when the floor binds, write the count instead of a ratio:
@@ -277,19 +273,12 @@ Student t on (days - 1) to a normal-equivalent z. Minimums: 14 baseline days wit
 (as now). With 28 days of history it first scores on 9 Nov rather than 15 Nov. Rows read "weekly" or "thin"
 (`press.py:249`) should show the z only when the week has 30 or more articles; the two weekly rows above are where
 the live z misleads most. Apply the same change to `relations._window_z` for the pair 7-day values. Press tone stays
-display only (HANDOFF.md, next step 1).
+display only.
 
-## What happens next
+## Not covered
 
-Each step waits for approval:
-1. Pick the options (or others) for 1-4.
-2. Build them on a branch with tests (`tests/test_measures.py`, `tests/test_feed_v2.py`, a calibration test that runs
-   the event-free simulation on a fixed seed and asserts the z >= 2.5 rate stays under 1%).
-3. Rescore stored days with `--check`, then a dry run on a copy; approval for `--write` to the bucket.
-4. Commit, push, deploy both functions, each on its own yes. COP needs no change; its next snapshot reads the new z.
-
-Not covered here: the Elevated list (90-day ratio, no z), the zone-violence `named_score` beyond its shared estimator,
-and the review's other Watchfloor findings (Serbia RB, the country-build retry, labels).
+The study does not cover the Elevated list, which uses a 90-day ratio and no z. For the zone-violence `named_score` it
+covers only the estimator that the score shares with the other zone scores.
 
 ## What was built (16 Nov 2026, branch `method/z-calibration`)
 
@@ -314,14 +303,14 @@ and the review's other Watchfloor findings (Serbia RB, the country-build retry, 
 - Tests: `tests/test_zstats.py` (event-free calibration on fixed seeds: C and B under 1% at z 2.5, T2 under 3%
   two-sided; t quantiles; Guinea's small baseline; the floored ratio and the zero-centre listing).
 
-Not built yet: the rescore of stored `countries.json` and `summary.json` scores (proposal step 3). Until it runs,
-days built before the deploy keep the old z, and titles and badges for them keep the plain "z".
+The stored `countries.json` and `summary.json` scores (proposal step 3) were re-scored the next day, as the next section
+says.
 
 ## After (17 Nov 2026)
 
-- Stored days 29 Jul-15 Nov re-scored and written to the bucket by `scripts/rescore_z.py` (04:12-04:18 UTC,
-  approved): 145 files; `--check` with the old estimator and `--verify-new` on the 16 Nov build both passed first. Rising
+- Stored days 29 Jul-15 Nov re-scored and written to the bucket by `scripts/rescore_z.py` (04:12-04:18 UTC):
+  145 files; `--check` with the old estimator and `--verify-new` on the 16 Nov build both passed first. Rising
   attention 290 kept / 366 dropped / 69 added, violence 160 / 270 / 30, zone alarms 18 / 31 / 0.
 - With every day on the calibrated scale, "calibrated" was dropped from `/feed` titles (`watchfloor-feed-1.2`) and
-  website tooltips on request, ahead of the planned month; scores keep `z_method`.
+  website tooltips. The scores keep `z_method`.
 

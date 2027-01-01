@@ -1,7 +1,7 @@
 """Monthly AI spend ledger: every Vertex call is reserved against it first and settled afterwards.
 
-Limits (26 Oct 2026): a hard cap of $5 per calendar month (UTC), across everything MORE CONTEXT
-asks of Gemini. Anyone may trigger on-view coding while the cap allows; alarm-triggered coding stays on.
+Limits: a hard cap per calendar month (UTC), across everything MORE CONTEXT asks of Gemini. The deployed
+functions set it to $15 (MC_AI_MONTHLY_CAP_USD in scripts/deploy_ai.sh); without that setting it is $5. Anyone may trigger on-view coding while the cap allows; alarm-triggered coding stays on.
 
 - `view` work (a person opened a zone or story) may use the cap minus ALARM_RESERVE, and at most
   VIEW_DAILY_USD per UTC day, so one busy visitor cannot spend the month in an afternoon and alarms

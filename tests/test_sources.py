@@ -1,6 +1,8 @@
 import json
+import re
 import unittest
 from collections import Counter
+from pathlib import Path
 
 from pipeline.sources import SOURCES, lookup_domain
 
@@ -15,6 +17,26 @@ class DomainLookupTests(unittest.TestCase):
     def test_unknown_domain(self):
         self.assertIsNone(lookup_domain("example.org"))
         self.assertIsNone(lookup_domain(""))
+
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class StatedCounts(unittest.TestCase):
+    """The counts that the documents state are the catalog's own."""
+
+    def test_register_note_gives_the_catalog_counts(self):
+        rows = json.loads(SOURCES.read_text(encoding="utf-8"))["sources"]
+        note = json.loads((ROOT / "doctrine" / "sources.json").read_text(encoding="utf-8"))["note"]
+        said = re.search(r"\((\d+) sources, (\d+) of them no longer read", note)
+        self.assertIsNotNone(said)
+        dropped = sum(s["rss_status"] == "dropped" for s in rows)
+        self.assertEqual((int(said[1]), int(said[2])), (len(rows), dropped))
+
+    def test_readme_gives_the_catalog_counts(self):
+        cat = json.loads((ROOT / "catalog" / "entities.json").read_text(encoding="utf-8"))
+        readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+        self.assertIn(f"{len(cat['zones'])} conflict zones and {len(cat['topics'])} strategic topics", readme)
 
 
 class CatalogShapeTests(unittest.TestCase):

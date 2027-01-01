@@ -76,7 +76,7 @@ class StateWritesTests(unittest.TestCase):
 
     def test_a_full_run_writes_two_objects(self):
         # GKG, Events and feeds in one run: one cycle file (articles and Events records) and the state, nothing else.
-        # Writes are Class A operations; 5,000 a month are free (cost audit in CLAUDE.md).
+        # Writes are Class A operations; 5,000 a month are free.
         from tests.test_events import row, zipped
 
         with tempfile.TemporaryDirectory() as d:
