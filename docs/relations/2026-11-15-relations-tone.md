@@ -162,7 +162,7 @@ press rising without statements (press-driven). It would not score statement tex
 `pipeline/relations.py`, `catalog/relations.json`, `GET /relations`, the zone page's "Relations between countries"
 panel and `scripts/backfill_relations.py`, as described below with two changes: the state-and-people `within` table
 and the GKG `press` rows are not built, and the API computes z and flags from the series on read instead of storing
-them. `CLAUDE.md` has the summary.
+them.
 
 **Computed in the 15-minute cycle, from files it already downloads:**
 - `events.record()` gains `dyads`: per directed pair for that file, the article-level vector (articles; by quad;
@@ -180,7 +180,7 @@ them. `CLAUDE.md` has the summary.
 - `stories/YYYY/MM/DD/relations.json`: the day's pair, within and press tables summed from the cycle rows.
 - `relations/series.json`: a rolling 120 days for the pairs each zone names, with the daily and 7-day values and
   z-scores, rewritten once a day. The build reads it plus one day (not 28 daily files), so Class B stays flat;
-  Class A rises by about 60 a month against an estimated ~3,350 in use (`HISTORY.md`, cost audit) and 5,000 free.
+  Class A rises by about 60 a month against an estimated ~3,350 in use and 5,000 free.
 
 **Catalog:** each zone gains a `relations` block, for example
 `{"pairs": [["PRK","KOR"],["PRK","USA"],["PRK","JPN"],["PRK","CHN"],["PRK","RUS"]], "press": {"about": ["KN"],

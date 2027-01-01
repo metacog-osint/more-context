@@ -1,7 +1,8 @@
 # Watchfloor method (doctrine summary)
 
-The full method is in `CLAUDE.md` (measures, tests and incidents) and the build plan. This page states it in the terms
-of The Intelligence Company's doctrine kit (`doctrine/kit/`).
+This page states Watchfloor's method in the terms of The Intelligence Company's doctrine kit (`doctrine/kit/`). The
+studies behind the scores are in `docs/method/`, and those behind the relations and press-tone measures are in
+`docs/relations/`.
 
 ## How sources are gathered
 - **GDELT** (GKG 2.1 and Events 2.0, every 15 minutes) is the main source and the only one the measures below count.
@@ -29,7 +30,7 @@ of The Intelligence Company's doctrine kit (`doctrine/kit/`).
   lists. Elevated means that the day's count was at least twice the country's 90-day median; the rule reads that one
   day. An event that GDELT dates more than two days before its file is skipped.
 - **Framing:** articles by source group, and on-demand story coding (frame, direction, actors) with Gemini under a
-  $5 monthly cap.
+  monthly cap of $15.
 
 ## Baselines
 Each measure is compared with the entity's own previous 28 complete days (log-scale z, weekday-adjusted). Country
@@ -51,7 +52,7 @@ group that reports a hit is another.
 
 ## Gaps and no data
 A partial day (ingest started or stopped mid-day) gets no attention z and no alarm. Feeds that refuse cloud addresses
-are listed in `CLAUDE.md`. A missing day turns its layer grey ("no data"), never quiet. Single events can be misplaced
+are noted in `catalog/sources.json` (`rss_note`). A missing day turns its layer grey ("no data"), never quiet. Single events can be misplaced
 by GDELT's geocoder, so Watchfloor reads country counts, not single events.
 
 ## Feed

@@ -1,7 +1,7 @@
 """The per-run health record, kept for good (retention M1, 18 Nov 2026).
 
 The live state document (`mc_state/ingest`, the bucket's `state/state.json`) holds only the latest run's summary and
-feed probe: every 15 minutes it is replaced. Feed health is what CLAUDE.md says to judge a feed on (its new rows per
+feed probe: every 15 minutes it is replaced. A feed is judged by its health over time (its new rows per
 day against its own weekdays), and that history was lost. This module keeps one line per run,
 `{"run_at", "summary", "feed_health"}` (the run's summary as `state["last_run"]` and the per-source probe as
 `state["feed_health"]`), appended to a day file in the bucket: `health/YYYY-MM-DD.jsonl` (UTC day of `run_at`).

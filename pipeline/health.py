@@ -21,7 +21,7 @@ STATE_PATH = Path(__file__).resolve().parent.parent / "data" / "state" / "feeds.
 # back. A link forgotten and seen again costs one extra cycle row, not a double count: the daily build keeps one copy
 # per source and link, and skips rows dated before the day it builds (all ~98,000 feed rows read 26-29 Oct 2026 had a
 # date). Until 29 Oct 2026 the lists held 1,000 full links a feed in first-seen order: 99% of state.json, which is
-# rewritten every run and kept a week by the bucket's soft delete (cost audit in CLAUDE.md).
+# rewritten every run and kept a week by the bucket's soft delete (a Class A write each time).
 SEEN_MIN, SEEN_PER_ITEM, SEEN_MAX = 200, 3, 2000
 
 
